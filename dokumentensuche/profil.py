@@ -7,6 +7,7 @@ Normprofil wie in der Normensuche (P/lokal/profil.py): Titel, Überschriften des
 Anwendungsbereich. Akten: Nummer, Objekt, Leistung, Kunde aus dem Aktenverzeichnis und die Ordnerkette.
 """
 import csv
+import hashlib
 import json
 import re
 from pathlib import Path, PurePosixPath
@@ -118,8 +119,88 @@ class Aktenverzeichnis:
         return " – ".join(v for v in eintrag["werte"].values() if v)
 
 
+# ---------------------------------------------------------------- Begriffe im Profil
+
+MAX_BEGRIFFE_ZEICHEN = 4000  # je Dokument; das Profil ist ohnehin auf PROFIL_MAX begrenzt
+MAX_ZEILE = 256 * 1024  # längere Zeilen gelten als fehlerhaft
+
+
+class ProfilFehler(ValueError):
+    """Begriffsdatei des Profils fehlt oder ist unlesbar."""
+
+
+class Begriffe:
+    """Begriffe je Datei einer Sammlung (profil_begriffe): {relativer Pfad mit /: Text}."""
+
+    def __init__(self, eintraege=None, summe="", fehlerhaft=0):
+        self.eintraege = eintraege or {}
+        self.summe = summe
+        self.fehlerhaft = fehlerhaft
+        self.verwendet = set()
+
+    def text(self, rel):
+        """Begriffe einer Datei als „a ; b ; c“ oder ""; merkt verwendete Einträge."""
+        rel = str(rel).replace("\\", "/").strip("/")
+        text = self.eintraege.get(rel, "")
+        if text:
+            self.verwendet.add(rel)
+        return text
+
+    def ohne_datei(self):
+        """Einträge, deren Datei beim Aufbau nicht vorkam (falscher Pfad oder Datei entfernt)."""
+        return sorted(set(self.eintraege) - self.verwendet)
+
+
+def _begriffe_zeile(zeile):
+    """Eine JSONL-Zeile -> (rel, Text) oder None, wenn sie nicht passt."""
+    if len(zeile) > MAX_ZEILE:
+        return None
+    try:
+        roh = json.loads(zeile)
+        rel = str(roh["datei"]).replace("\\", "/").strip("/")
+        liste = roh["begriffe"]
+    except (ValueError, TypeError, KeyError):
+        return None
+    if not rel or not isinstance(liste, list):
+        return None
+    text = " ; ".join(str(b).strip() for b in liste if str(b).strip())  # Wiederholungen zählen mit
+    return rel, text[:MAX_BEGRIFFE_ZEICHEN]
+
+
+def begriffe_laden(pfad):
+    """Begriffsdatei einer Sammlung lesen, eine Zeile je Datei: {"datei": "<relativer Pfad>", "begriffe": [...]}.
+    Fehlerhafte Zeilen werden gezählt und übersprungen; doppelte Dateien: die letzte Zeile gilt."""
+    try:
+        roh = Path(pfad).read_bytes()
+    except OSError as fehler:
+        raise ProfilFehler(f"Begriffsdatei {pfad} nicht lesbar: {fehler.strerror or fehler}") from fehler
+    eintraege, fehlerhaft = {}, 0
+    for zeile in roh.decode("utf-8", errors="replace").splitlines():
+        if not zeile.strip():
+            continue
+        eintrag = _begriffe_zeile(zeile)
+        if eintrag is None:
+            fehlerhaft += 1
+        elif eintrag[1]:
+            eintraege[eintrag[0]] = eintrag[1]
+    return Begriffe(eintraege, hashlib.sha256(roh).hexdigest(), fehlerhaft)
+
+
+def signatur(sammlung):
+    """Was beim Aufbau für das Profil einer Sammlung galt: Prüfsumme der Begriffsdatei, sonst None.
+    Ändert sich die Signatur, liest der Aufbau die Dokumente der Sammlung neu."""
+    if not sammlung.profil or not sammlung.profil_begriffe:
+        return None
+    try:
+        summe = hashlib.sha256(Path(sammlung.profil_begriffe).read_bytes()).hexdigest()
+    except OSError:
+        summe = ""
+    return {"begriffe": summe}
+
+
 def ki_begriffe(pfad):
-    """Optionale KI-Begriffe je Dokument (JSONL: {"dok": …, "begriffe": [...]}) eines lokalen Sprachmodells."""
+    """KI-Begriffe je Dokument bis 0.2.9 (<Datenordner>/ki/begriffe.jsonl: {"dok": …, "begriffe": [...]}), nur für
+    Sammlungen ohne eigene Profil-Einstellung."""
     pfad = Path(pfad)
     if not pfad.exists():
         return {}

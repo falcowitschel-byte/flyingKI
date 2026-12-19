@@ -139,7 +139,14 @@ class Verarbeiter:
             a = sammlung.aktenverzeichnis
             self.akten = Aktenverzeichnis(a["datei"], sammlung.pfade[0] if sammlung.pfade else "",
                                           a["ordner_spalte"], a["nummer_spalte"], a["felder"], a["trennzeichen"])
-        self.ki = profil.ki_begriffe(Path(konfig.datenordner) / "ki" / "begriffe.jsonl") if konfig.ki_begriffe else {}
+        # Begriffe im Profil: eigene Datei der Sammlung (ab 0.2.10, nach relativem Pfad) oder, ohne eigene
+        # Profil-Einstellung, wie bis 0.2.9 <Datenordner>/ki/begriffe.jsonl (nach Dokumentschlüssel)
+        self.ki, self.begriffe = {}, None
+        if sammlung.eigenes_profil():
+            if sammlung.profil and sammlung.profil_begriffe:
+                self.begriffe = profil.begriffe_laden(sammlung.profil_begriffe)
+        elif konfig.ki_begriffe:
+            self.ki = profil.ki_begriffe(Path(konfig.datenordner) / "ki" / "begriffe.jsonl")
         self.bruecke = None
         if konfig.an("fragenbruecke") and sammlung.fragenbruecke:
             self.bruecke = fragenbruecke.laden(sammlung.fragenbruecke)
@@ -191,7 +198,7 @@ class Verarbeiter:
             eigene = (meta["kern"], meta["teil"]) if meta.get("kern") else None
             verweise = verweise_finden(volltext, eigene)
         profiltext = profil.erstellen(meta | {"titel": titel}, rel, [t for _, t in teile], inhalt.ueberschriften,
-                                      werte, self.ki.get(eintrag.schluessel, ""))
+                                      werte, self._begriffe(eintrag))
         meta.update(sammlung=self.sammlung.name, pfad=eintrag.pfad, rel=rel, groesse=eintrag.groesse,
                     mtime=eintrag.mtime, endung=eintrag.endung, klasse=self.sammlung.klasse_fuer(rel), titel=titel,
                     datum=datum, seiten=max((s for s, _ in inhalt.seiten), default=0), abschnitte=len(teile),
@@ -210,6 +217,11 @@ class Verarbeiter:
                                    | ({fragenbruecke.FELD: bruecke[i]} if bruecke[i] else {})}
                       for i, (seite, inhalt_text) in enumerate(teile)]
         return meta, abschnitte, sorted(nummern), verweise
+
+    def _begriffe(self, eintrag):
+        if self.begriffe is not None:
+            return self.begriffe.text(eintrag.rel)
+        return self.ki.get(eintrag.schluessel, "")
 
     @staticmethod
     def _titel(meta, inhalt, rel):
@@ -277,6 +289,14 @@ class Verarbeiter:
 
 
 # ---------------------------------------------------------------- Aufbau
+
+PROFIL_META = "profilbegriffe"  # Zustand: Signatur der Begriffsdatei je Sammlung
+
+
+def _dateien(bekannt):
+    """Dokumentnummern der Dateien einer Sammlung (ohne die Einträge je Akte)."""
+    return {werte[0] for schluessel, werte in bekannt.items() if ":akte:" not in schluessel}
+
 
 class Aufbau:
     def __init__(self, konfig, melden=None, modus=None):
@@ -349,20 +369,46 @@ class Aufbau:
         -> Signatur, die nach dem Lesen der Sammlung gespeichert wird."""
         neu = fragenbruecke.signatur(self.konfig, sammlung)
         if neu != (zustand.meta("fragenbruecken") or {}).get(sammlung.name):
-            dateien = {werte[0] for schluessel, werte in bekannt.items() if ":akte:" not in schluessel}
+            dateien = _dateien(bekannt)
             self.nachlesen |= dateien
             if dateien:
                 self.melden(f"{sammlung.name}: Fragenbrücke geändert, {len(dateien)} Dateien werden neu gelesen")
         return neu
 
+    def _profil_pruefen(self, sammlung, zustand, bekannt):
+        """Neue, geänderte oder entfernte Begriffsdatei des Profils: alle Dokumente der Sammlung neu lesen (wie bei der
+        Fragenbrücke). -> (Signatur zum Speichern, Sammlung wird ganz neu gelesen)"""
+        neu = profil.signatur(sammlung)
+        if neu == (zustand.meta(PROFIL_META) or {}).get(sammlung.name):
+            return neu, False
+        dateien = _dateien(bekannt)
+        self.nachlesen |= dateien
+        if dateien:
+            self.melden(f"{sammlung.name}: Begriffe im Profil geändert, {len(dateien)} Dateien werden neu gelesen")
+        return neu, True
+
+    def _profil_melden(self, verarbeiter, ganz):
+        b = verarbeiter.begriffe
+        if b is None:
+            return
+        name = verarbeiter.sammlung.name
+        self.zahlen["profil_begriffe"] = self.zahlen.get("profil_begriffe", 0) + len(b.verwendet)
+        if b.fehlerhaft:
+            self.melden(f"Hinweis: {name}: {b.fehlerhaft} Zeilen der Begriffsdatei sind kein gültiges JSON mit datei "
+                        "und begriffe und wurden übersprungen")
+        if ganz:
+            ohne = b.ohne_datei()
+            self.melden(f"{name}: Begriffe im Profil für {len(b.verwendet)} Dateien"
+                        + (f"; {len(ohne)} Einträge ohne passende Datei, z. B. {ohne[0]}" if ohne else ""))
+
     @staticmethod
-    def _signatur_merken(sammlung, zustand, signatur):
-        signaturen = zustand.meta("fragenbruecken") or {}
+    def _signatur_merken(sammlung, zustand, signatur, schluessel="fragenbruecken"):
+        signaturen = zustand.meta(schluessel) or {}
         if signatur is None:
             signaturen.pop(sammlung.name, None)
         else:
             signaturen[sammlung.name] = signatur
-        zustand.meta_setzen("fragenbruecken", signaturen)
+        zustand.meta_setzen(schluessel, signaturen)
 
     def _bruecke_melden(self, verarbeiter):
         b = verarbeiter.bruecke
@@ -443,14 +489,11 @@ class Aufbau:
         if isinstance(quelle, NormenAdapter):
             zustand.register_extra_setzen(sammlung.name, quelle.register())
             return
-        try:
-            verarbeiter = Verarbeiter(self.konfig, sammlung)
-        except fragenbruecke.BrueckeFehler as fehler:
-            self.melden(f"Warnung: {fehler}; die Sammlung {sammlung.name} wird ohne Fragenbrücke aufgebaut")
-            verarbeiter = Verarbeiter(self.konfig, replace(sammlung, fragenbruecke=""))
+        verarbeiter = self._verarbeiter(sammlung)
         verarbeiter.ocr_faeden = self.modus["aufbau"]["faeden"]
         bekannt = zustand.bekannt(sammlung.name)
         signatur = self._bruecke_pruefen(verarbeiter.sammlung, zustand, bekannt)
+        profil_signatur, profil_neu = self._profil_pruefen(verarbeiter.sammlung, zustand, bekannt)
         gesehen = set()
         letzter, seit = time.monotonic(), 0
         pause = self.modus["aufbau"]["pause_ms"] / 1000
@@ -471,9 +514,23 @@ class Aufbau:
             zustand.entfernen(bekannt[schluessel][0])
             self.zahlen["entfernt"] += 1
         self._bruecke_melden(verarbeiter)
+        self._profil_melden(verarbeiter, profil_neu)
         schreiber.festschreiben()
         self._signatur_merken(verarbeiter.sammlung, zustand, signatur)
+        self._signatur_merken(verarbeiter.sammlung, zustand, profil_signatur, PROFIL_META)
         zustand.festschreiben()
+
+    def _verarbeiter(self, sammlung):
+        """Verarbeiter einer Sammlung; fehlt die Datei der Fragenbrücke oder die Begriffsdatei, ohne sie."""
+        while True:
+            try:
+                return Verarbeiter(self.konfig, sammlung)
+            except fragenbruecke.BrueckeFehler as fehler:
+                self.melden(f"Warnung: {fehler}; die Sammlung {sammlung.name} wird ohne Fragenbrücke aufgebaut")
+                sammlung = replace(sammlung, fragenbruecke="")
+            except profil.ProfilFehler as fehler:
+                self.melden(f"Warnung: {fehler}; die Sammlung {sammlung.name} wird ohne Begriffe im Profil aufgebaut")
+                sammlung = replace(sammlung, profil_begriffe="")
 
     def _akten(self, verarbeiter, bekannt, gesehen, zustand, schreiber):
         """Ein Dokument je Akte; neu geschrieben nur, wenn sich die Zeile im Aktenverzeichnis geändert hat."""

@@ -28,7 +28,7 @@ python.org, beim Installieren „Add to PATH“ anhaken). Die Installation nimmt
    - Linux und macOS: `./install.sh`
 
    Ohne Internet geht es mit der Wheelhouse-Datei aus dem Release, die als Pfad angehängt wird, zum Beispiel
-   `./install.sh dokumentensuche-0.2.9-wheelhouse-linux-cp314.zip`. Die Datei muss zur Python-Fassung passen
+   `./install.sh dokumentensuche-0.2.10-wheelhouse-linux-cp314.zip`. Die Datei muss zur Python-Fassung passen
    (`-cp314` für Python 3.14, `-cp312` für 3.12); sonst bricht die Installation mit einem Hinweis ab. Für den MCP-Server, die Nachsortierung oder die
    Bedeutungssuche die Datei mit `-mcp`, `-reranker` bzw. `-semantik` nehmen und `--mcp`, `--reranker` bzw.
    `--semantik` anhängen. Für mehrere Bausteine die Wheels der Dateien in einen gemeinsamen Ordner legen und den
@@ -125,7 +125,7 @@ Schlüssel) eintragen; `ki_api = "anthropic"` wählt die Anthropic-Schnittstelle
 
 | Funktion | Befehl | Wirkung |
 |---|---|---|
-| Begriffe | `dokumentensuche ki begriffe` | rund 25 Suchbegriffe je Dokument nach `<Datenordner>/ki/begriffe.jsonl`, fortsetzbar; wirksam nach `aufbauen --neu`, abschaltbar mit `ki_begriffe = false`. Die Begriffe gelten für das ganze Dokument: Sie helfen, das Dokument zu finden, nicht die Stelle darin. Für Stellen ist die Bedeutungssuche gedacht |
+| Begriffe | `dokumentensuche ki begriffe` | rund 25 Suchbegriffe je Dokument nach `<Datenordner>/ki/begriffe.jsonl`, fortsetzbar; wirksam nach `aufbauen --neu`, abschaltbar mit `ki_begriffe = false`; gilt für Sammlungen ohne eigenes `profil_begriffe` (siehe „Normprofil je Sammlung“). Die Begriffe gelten für das ganze Dokument: Sie helfen, das Dokument zu finden, nicht die Stelle darin. Für Stellen ist die Bedeutungssuche gedacht |
 | Synonyme | `dokumentensuche ki synonyme`, danach `… --pruefen` | Vorschläge stehen als „vorgeschlagen“ in `ki/synonyme.toml` und wirken erst nach Bestätigung |
 | Suchvorschläge | Weboberfläche | nur im starken Modus und bei wenigen Treffern: höchstens 3 Vorschläge „Versuchen Sie auch …“, nie automatisch ausgeführt |
 | Löschen | `dokumentensuche ki loeschen --was begriffe\|synonyme\|protokoll\|zustimmung` | einzeln löschbar |
@@ -388,6 +388,48 @@ Alt/DIN_4701_scan.pdf;Norm;DIN 4701;2;1983-03
 ```
 
 `pfad` ist relativ zur Sammlung, `*` ist erlaubt, leere Zellen ändern nichts.
+
+**Normnummer zuerst.** Enthält die Suche eine Normnummer („DIN EN ISO 6946“, „DIN 4108-2“, „VDI 2035 Blatt 1“,
+„DIN 4108 Beiblatt 2“), stehen Dokumente, deren eigene Nummer genau diese ist, vor Dokumenten, die die Nummer nur
+erwähnen. Als eigene Nummer gilt die erkannte Kennung oder eine Nummer, mit der Titel oder Dateiname beginnt. Teil
+(`-2`, `Teil 2`, `Blatt 2`) und Zusatz (Beiblatt, Berichtigung, Änderung) müssen passen; die Reihe darf vorn länger
+sein („ISO 6946“ findet DIN EN ISO 6946 zuerst). Das gilt auch über mehrere Sammlungen und für Treffer der
+Normensuche.
+
+**Normprofil je Sammlung.** Jedes Dokument hat ein Profil: Kennung, Titel, Ordner, bei Normen Überschriften des
+Inhaltsverzeichnisses und Anwendungsbereich. Es grenzt ab, wofür ein Dokument zuständig ist, und hilft bei Fragen wie
+„welche Norm regelt …“. Je Sammlung lässt es sich gewichten und um Begriffe ergänzen, etwa um Fachbegriffe und
+Alltagswörter, die ein Sprachmodell oder eine Fachperson einmal je Dokument aufgeschrieben hat:
+
+```toml
+[[sammlung]]
+name = "normen"
+pfade = ["<Normenordner>"]
+profil = true                              # false: Feld wird für diese Sammlung nicht abgefragt
+profil_gewicht = 4.0                       # Vorgabe 4,0; 0 bis 10 (Abschnittstext 3,0, Titel 2,0)
+profil_begriffe = "<Pfad>/begriffe.jsonl"  # optional
+```
+
+Eine Zeile je Datei, `datei` relativ zum Sammlungsordner mit `/`:
+
+```json
+{"datei": "DIN 4108/DIN 4108-2_2013-02.pdf", "begriffe": ["Mindestwärmeschutz", "Schimmel an Außenwänden vermeiden"]}
+```
+
+- Die Begriffe gelten für das ganze Dokument: Sie helfen, das Dokument zu finden, nicht die Stelle darin. Sie werden
+  nie angezeigt.
+- Ändert sich die Begriffsdatei oder wird sie ein- oder ausgetragen, liest der nächste `dokumentensuche aufbauen` die
+  Sammlung neu und meldet, für wie viele Dateien Begriffe vorlagen. Das Gewicht und `profil = false` wirken sofort.
+- Fehlt die Datei, warnt der Aufbau und baut die Sammlung ohne Begriffe. Fehlerhafte Zeilen werden gezählt und
+  übersprungen.
+- Ohne diese drei Schlüssel bleibt alles wie bis 0.2.9: Gewicht aus `[allgemein] profil_gewicht` (Vorgabe 2,0) und
+  Begriffe aus `<Datenordner>/ki/begriffe.jsonl` (`dokumentensuche ki begriffe`, abschaltbar mit `ki_begriffe =
+  false`). Eine Sammlung mit eigenen Profil-Schlüsseln nimmt nur ihre eigene Datei. `profil_gewicht` oder
+  `profil_begriffe` allein schalten `profil = true` ein.
+
+Gemessen an 626 Normen mit Begriffen für 567 davon (Stufe pc, ohne Cross-Encoder): Gewicht 4 mit Begriffen fand die
+richtige Norm auf Platz 1 bei 120 statt 115 von 131 Fachfragen, 43 statt 41 von 50 Kontrollfragen und 13 statt 10
+von 30 Alltagsfragen; auf 36 vorab festgelegten neuen Fragen bei 29 statt 23. Die Suche blieb gleich schnell.
 
 ### Teilwörter
 

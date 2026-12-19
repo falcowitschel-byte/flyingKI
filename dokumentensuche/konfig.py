@@ -30,6 +30,8 @@ AUSSCHLUSS_ENDUNGEN = ("py", "pyc", "pyo", "js", "mjs", "cjs", "ts", "tsx", "jsx
                        "json", "jsonl", "pkl", "npy", "npz", "onnx", "pt", "whl", "ds_store", "crdownload", "part")
 SYNCHRON_VARIABLE = "DOKUMENTENSUCHE_GESPERRT"  # synchronisierte Ordner, mit os.pathsep getrennt
 SYNCHRON_DATEI = "synchron_bestaetigt.txt"
+# Gewicht des Normprofils je Sammlung mit profil = true (Messung 19.12.2026: Normen mit KI-Begriffen, Gewicht 4)
+PROFIL_GEWICHT = 4.0
 
 
 class KonfigFehler(ValueError):
@@ -57,6 +59,15 @@ class Sammlung:
     fragenbruecke_gewicht: float = 0.5  # Gewicht des eigenen Wortfelds (Abschnittstext 3,0, Titel 2,0)
     fragenbruecke_bedeutung: bool = True  # Text auch in die Bedeutungs-Einbettung (Änderung: Sammlung neu lesen)
     nachsortierung: str = ""  # allein, gemischt oder aus; leer = [allgemein] nachsortierung
+    # Normprofil je Sammlung (ab 0.2.10). None = keine eigene Einstellung: Verhalten wie bis 0.2.9 ([allgemein]
+    # profil_gewicht, KI-Begriffe aus <Datenordner>/ki/begriffe.jsonl). True/False: eigenes Gewicht und eigene Datei.
+    profil: bool | None = None
+    profil_gewicht: float = PROFIL_GEWICHT
+    profil_begriffe: str = ""  # JSONL {"datei": <relativer Pfad>, "begriffe": [...]} (profil.begriffe_laden)
+
+    def eigenes_profil(self):
+        """Hat die Sammlung eigene Profil-Einstellungen (profil, profil_gewicht oder profil_begriffe)?"""
+        return self.profil is not None
 
     def klasse_fuer(self, rel):
         """Klasse einer Datei: längster passender Unterordner aus klassen, sonst Sammlungsklasse."""
@@ -100,7 +111,7 @@ class Konfig:
     max_zeichen: int = 10_000_000  # Text je Datei; 0 = ohne Grenze
     max_zeichen_tabelle: int = 1_000_000  # Text je Tabelle (XLSX, CSV, TSV); 0 = wie max_zeichen
     abschnitt_zeichen: int = 1500
-    profil_gewicht: float = 2.0
+    profil_gewicht: float = 2.0  # Feld profil für Sammlungen ohne eigene Einstellung (wie bis 0.2.9)
     pruefen_minuten: int = 10
     text_endungen: tuple = TEXT_ENDUNGEN
     ausschluss_endungen: tuple = AUSSCHLUSS_ENDUNGEN
@@ -119,7 +130,7 @@ class Konfig:
     ki_schluessel_variable: str = "DOKUMENTENSUCHE_KI_SCHLUESSEL"  # … oder aus dieser Umgebungsvariable
     ki_api: str = "auto"  # openai (/chat/completions), anthropic (/messages) oder auto (nach Adresse)
     ki_parameter: dict = field(default_factory=dict)  # zusätzliche Felder, z. B. {reasoning_effort = "none"}
-    ki_begriffe: bool = True  # KI-Begriffe (ki/begriffe.jsonl) beim Aufbau ins Profil übernehmen
+    ki_begriffe: bool = True  # KI-Begriffe (ki/begriffe.jsonl) ins Profil, nur Sammlungen ohne eigene Einstellung
     ki_anfragen_online: bool = False  # eigene Suchanfragen (Vorschläge, Synonyme) auch an eine Online-KI
     suchprotokoll: bool = False  # schwache Suchanfragen lokal merken (für Synonymvorschläge), Vorgabe aus
     nachfuehren: bool = True  # Oberfläche prüft regelmäßig auf Änderungen
@@ -199,6 +210,12 @@ class Konfig:
         return {s.name: s.fragenbruecke_gewicht for s in self.sammlungen
                 if s.fragenbruecke and s.fragenbruecke_gewicht > 0}
 
+    def profil_gewichte(self):
+        """{Sammlung: Gewicht des Feldes profil} für alle eigenen Sammlungen; 0 = Feld wird nicht abgefragt.
+        Ohne eigene Einstellung gilt [allgemein] profil_gewicht wie bis 0.2.9."""
+        return {s.name: (s.profil_gewicht if s.profil else 0.0) if s.eigenes_profil() else self.profil_gewicht
+                for s in self.sammlungen if s.art != "normen"}
+
     def sammlung(self, name):
         for s in self.sammlungen:
             if s.name == name:
@@ -272,14 +289,37 @@ def _nachsortierung(wert, wo, vorgabe=""):
     return wert
 
 
-def _gewicht(wert, wo):
+def _gewicht(wert, wo, schluessel="fragenbruecke_gewicht"):
     try:
         zahl = float(wert)
     except (TypeError, ValueError):
         zahl = -1.0
     if not 0 <= zahl <= 10:
-        raise KonfigFehler(f"{wo}: fragenbruecke_gewicht muss eine Zahl von 0 bis 10 sein")
+        raise KonfigFehler(f"{wo}: {schluessel} muss eine Zahl von 0 bis 10 sein")
     return zahl
+
+
+PROFIL_SCHLUESSEL = ("profil", "profil_gewicht", "profil_begriffe")
+
+
+def _profil(roh, name):
+    """-> {profil, profil_gewicht, profil_begriffe} einer Sammlung. Ohne einen der drei Schlüssel: profil None
+    (Verhalten wie 0.2.9). profil_gewicht oder profil_begriffe allein schalten das Profil ein."""
+    if not any(k in roh for k in PROFIL_SCHLUESSEL):
+        return {}
+    an = roh.get("profil", True)
+    if not isinstance(an, bool):
+        raise KonfigFehler(f"Sammlung {name}: profil = true oder false")
+    if isinstance(roh.get("profil_gewicht"), bool):
+        raise KonfigFehler(f"Sammlung {name}: profil_gewicht muss eine Zahl von 0 bis 10 sein")
+    begriffe = roh.get("profil_begriffe", "")
+    if not isinstance(begriffe, str):
+        raise KonfigFehler(f"Sammlung {name}: profil_begriffe ist der Pfad einer JSONL-Datei")
+    if roh.get("art") == "normen":
+        raise KonfigFehler(f"Sammlung {name}: profil gilt nicht für art = \"normen\" (die Normensuche hat ein eigenes)")
+    return {"profil": an,
+            "profil_gewicht": _gewicht(roh.get("profil_gewicht", PROFIL_GEWICHT), f"Sammlung {name}", "profil_gewicht"),
+            "profil_begriffe": _pfad(begriffe.strip())}
 
 
 def _unterordner(ordner):
@@ -313,7 +353,8 @@ def _sammlung(roh, nr, muster=()):
                     fragenbruecke=_pfad(roh.get("fragenbruecke")),
                     fragenbruecke_gewicht=_gewicht(roh.get("fragenbruecke_gewicht", 0.5), f"Sammlung {name}"),
                     fragenbruecke_bedeutung=bool(roh.get("fragenbruecke_bedeutung", True)),
-                    nachsortierung=_nachsortierung(roh.get("nachsortierung"), f"Sammlung {name}"))
+                    nachsortierung=_nachsortierung(roh.get("nachsortierung"), f"Sammlung {name}"),
+                    **_profil(roh, name))
 
 
 def _pfad(wert):
@@ -358,7 +399,8 @@ ALLGEMEIN = ("max_datei_mb", "max_zeichen", "max_zeichen_tabelle", "abschnitt_ze
              "reranker_ki_zeitlimit", "reranker_ki_schwach_unter", "stufe", "nachsortierung", "locker_unter")
 SAMMLUNG = ("name", "art", "pfade", "klasse", "klassen", "ausschluss_ordner", "ausschluss_muster", "aktenverzeichnis",
             "korrekturen", "url", "token_datei", "ordner", "abschnitt_zeichen", "ki", "ki_erlaubt", "ki_bestaetigt",
-            "fragenbruecke", "fragenbruecke_gewicht", "fragenbruecke_bedeutung", "nachsortierung")
+            "fragenbruecke", "fragenbruecke_gewicht", "fragenbruecke_bedeutung", "nachsortierung", "profil",
+            "profil_gewicht", "profil_begriffe")
 SERVER = ("adresse", "hosts", "web_port", "mcp_port")
 ABSCHNITTE = {"allgemein": ALLGEMEIN, "bausteine": tuple(BAUSTEINE), "server": SERVER, "nummern": ("muster",),
               "sammlung": SAMMLUNG}
@@ -401,6 +443,12 @@ def schluessel_pruefen(roh):
         aus += [_hinweis(schluessel, f"in der Sammlung {sammlung.get('name') or nr}", "sammlung")
                 for schluessel in sammlung if schluessel not in SAMMLUNG]
     return aus
+
+
+def _profil_hinweise(sammlungen):
+    """Einstellungen, die wegen profil = false nicht wirken."""
+    return [f"Sammlung {s.name}: profil = false, profil_begriffe wird nicht verwendet."
+            for s in sammlungen if s.profil is False and s.profil_begriffe]
 
 
 def aus_text(text, ordner, quelle="", umgebung=None):
@@ -470,7 +518,7 @@ def aus_text(text, ordner, quelle="", umgebung=None):
         reranker_ki_zeitlimit=max(1.0, float(allgemein.get("reranker_ki_zeitlimit", 30))),
         reranker_ki_schwach_unter=min(3, max(0, int(allgemein.get("reranker_ki_schwach_unter", 1)))),
         stufe=_stufe(allgemein.get("stufe", "")),
-        hinweise=schluessel_pruefen(roh),
+        hinweise=schluessel_pruefen(roh) + _profil_hinweise(sammlungen),
         quelle=quelle)
 
 

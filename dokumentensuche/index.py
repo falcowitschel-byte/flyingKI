@@ -150,12 +150,29 @@ def begriffe(text):
 class Abfrage:
     """Baut Tantivy-Abfragen für ein Schema."""
 
-    def __init__(self, index, synonyme=None, gewichte=None, bruecke=None):
+    def __init__(self, index, synonyme=None, gewichte=None, bruecke=None, profil=None):
         self.schema = index.schema
         self.synonyme = synonyme or {}
         self.gewichte = {f: g for f, (_, g) in TEXTFELDER.items()} | (gewichte or {})
         # Fragenbrücke: {Sammlung: Gewicht}, nur wenn der Index das Feld hat
         self.bruecke = {n: g for n, g in (bruecke or {}).items() if g > 0} if hat_feld(self.schema, BRUECKE) else {}
+        self.profil = self._profil_gewichte(profil)
+
+    def _profil_gewichte(self, profil):
+        """Feld profil je Sammlung ({Sammlung: Gewicht}, 0 = nicht abfragen). Haben alle Sammlungen dasselbe Gewicht,
+        wird das Feld wie bis 0.2.9 ohne Filter abgefragt (gleiche Werte); sonst je Gewicht nur für die Sammlungen
+        mit diesem Gewicht. -> {Gewicht: [Sammlungen]} oder {} für die Abfrage ohne Filter."""
+        if not profil:
+            return {}
+        gewichte = set(profil.values())
+        if len(gewichte) == 1:
+            self.gewichte["profil"] = gewichte.pop()
+            return {}
+        gruppen = {}
+        for name, gewicht in sorted(profil.items()):
+            if gewicht > 0:
+                gruppen.setdefault(gewicht, []).append(name)
+        return gruppen
 
     def term(self, feld, wert):
         return tantivy.Query.term_query(self.schema, feld, wert)
@@ -191,6 +208,9 @@ class Abfrage:
     def _alle_felder(self, text):
         teile = []
         for f, gewicht in self.gewichte.items():
+            if f == "profil" and self.profil:
+                teile += self._je_sammlung("profil", text, self.profil)
+                continue
             if gewicht <= 0:
                 continue
             q = self.feld(f, text, "-34%")
@@ -199,21 +219,26 @@ class Abfrage:
         teile += self._bruecke(text)
         return self.soll(teile) if teile else None
 
+    def _je_sammlung(self, feld, text, gruppen):
+        """Teilabfragen eines Feldes je Gewicht, jeweils nur für die Sammlungen mit diesem Gewicht."""
+        q = self.feld(feld, text, "-34%")
+        if q is None:
+            return []
+        return [tantivy.Query.boost_query(tantivy.Query.boolean_query(
+            [(tantivy.Occur.Must, q)] + self.filter({"sammlung": namen})), gewicht)
+            for gewicht, namen in sorted(gruppen.items())]
+
     def _bruecke(self, text):
         """Teilabfragen im Feld fragenbruecke, je Gewicht nur für die Sammlungen mit diesem Gewicht."""
         if not self.bruecke:
             return []
-        q = self.feld(BRUECKE, text, "-34%")
-        if q is None:
-            return []
         gruppen = {}
         for name, gewicht in self.bruecke.items():
             gruppen.setdefault(gewicht, []).append(name)
-        if len(gruppen) == 1:  # Sammlungen ohne Brücke haben ein leeres Feld: kein Filter nötig
-            return [tantivy.Query.boost_query(q, next(iter(gruppen)))]
-        return [tantivy.Query.boost_query(tantivy.Query.boolean_query(
-            [(tantivy.Occur.Must, q)] + self.filter({"sammlung": namen})), gewicht)
-            for gewicht, namen in sorted(gruppen.items())]
+        if len(gruppen) != 1:
+            return self._je_sammlung(BRUECKE, text, gruppen)
+        q = self.feld(BRUECKE, text, "-34%")  # Sammlungen ohne Brücke haben ein leeres Feld: kein Filter nötig
+        return [] if q is None else [tantivy.Query.boost_query(q, next(iter(gruppen)))]
 
     def _platz(self, wort):
         alternativen = [wort] + self.synonyme.get(wort.lower(), [])
@@ -356,10 +381,10 @@ def suchterme(text):
 class Index:
     """Lesender Zugriff auf einen Index-Ordner."""
 
-    def __init__(self, ordner, synonyme=None, gewichte=None, bruecke=None):
+    def __init__(self, ordner, synonyme=None, gewichte=None, bruecke=None, profil=None):
         self.ordner = Path(ordner)
         self.tantivy = oeffnen(self.ordner)
-        self.abfrage = Abfrage(self.tantivy, synonyme, gewichte, bruecke)
+        self.abfrage = Abfrage(self.tantivy, synonyme, gewichte, bruecke, profil)
 
     def mit_bruecke(self):
         return hat_feld(self.tantivy.schema, BRUECKE)

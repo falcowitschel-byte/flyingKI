@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import aufbau, bedeutung, index as idx, ki, ki_rerank, leistung, rerank, zerlegung
 from .fragenbruecke import FELD as BRUECKE
-from .nummern import Eintrag, Register, finden, muster_mit
+from .nummern import Eintrag, Register, eigene_normnummer, finden, muster_mit, normnummern
 from .quellen import NormenAdapter
 from .verknuepfung import Netz
 from .zustand import DATEINAME as ZUSTAND_DATEI, Zustand
@@ -135,7 +135,8 @@ class Dienst:
             self._kennung = kennung
             if stand is None:
                 return False
-            self.index = idx.Index(stand / "index", self.synonyme, self.gewichte, self.konfig.bruecke_gewichte())
+            self.index = idx.Index(stand / "index", self.synonyme, self.gewichte, self.konfig.bruecke_gewichte(),
+                                   self.konfig.profil_gewichte())
             self.zustand = Zustand(stand / ZUSTAND_DATEI)
             dokumente = self.zustand.dokumente()
             verweise = self.zustand.db.execute("SELECT von, nach, art, anzahl FROM verweise").fetchall()
@@ -180,6 +181,10 @@ class Dienst:
         return aus
 
     def _ki_neuer(self, letzter):
+        """Neue KI-Begriffe in <Datenordner>/ki/begriffe.jsonl (nur für Sammlungen ohne eigene Profil-Einstellung;
+        eine eigene Begriffsdatei liest der nächste Aufbau von selbst)?"""
+        if not any(not s.eigenes_profil() and s.art != "normen" for s in self.konfig.sammlungen):
+            return False
         datei = Path(self.konfig.datenordner) / "ki" / "begriffe.jsonl"
         return self.konfig.ki_begriffe and datei.exists() and datei.stat().st_mtime > letzter
 
@@ -216,6 +221,7 @@ class Dienst:
         fremde = self._adapter(text, sammlung, anzahl)
         # Nummer einer Akte gefragt: eigene Treffer zuerst, Normen nur zum Auffüllen
         treffer = treffer + fremde if akte else _mischen(treffer, fremde)
+        treffer = _genaue_nummer_vor(treffer, normnummern(text), _treffer_namen)
         ki.protokollieren(self.konfig, text, treffer)
         aus = self._ergebnis(text, treffer[:anzahl], gesamt, nachsortiert,
                              {"akte": akte, "schwach": "" if akte else schwach, "filter_hinweis": filter_hinweis})
@@ -326,8 +332,15 @@ class Dienst:
         if mit_ki and abschnitte:
             abschnitte, benotet, schwach = self._ki_umordnen(text, abschnitte, schwach, ohne_note)
             nachsortiert = nachsortiert or benotet
+        # Normnummer gefragt: Dokumente mit genau dieser eigenen Nummer vor Dokumenten, die sie nur erwähnen
+        abschnitte = _genaue_nummer_vor(abschnitte, normnummern(text), self._dokument_namen)
         # gebündelt wird über alle Kandidaten: viele gute Abschnitte eines Dokuments verdrängen sonst andere Dokumente
         return self._buendeln(text, abschnitte, anzahl, vorausschau), gesamt, nachsortiert, schwach
+
+    def _dokument_namen(self, abschnitt):
+        """Kennung, Titel und Dateiname des Dokuments eines Abschnitts."""
+        m = self.netz.dok.get(abschnitt["dok"], {})
+        return m.get("bezeichnung"), m.get("titel"), _dateiname(m.get("rel") or m.get("pfad"))
 
     def _nachsortierer(self, filter_, genau, modus):
         """Cross-Encoder je Sammlung: allein (ordnet die besten Abschnitte neu), gemischt (Rangfusion) oder aus;
@@ -856,6 +869,34 @@ def _rrf(listen, k=RRF_K, gewichte=None):
     aus = [eintrag[s] | {"wert": w} for s, w in summe.items()]
     aus.sort(key=lambda a: (-a["wert"], a["dok"], a["daten"]["abschnitt"]))
     return aus
+
+
+def _dateiname(pfad):
+    return Path(str(pfad or "").replace("\\", "/")).stem
+
+
+def _treffer_namen(treffer):
+    """Kennung, Titel und Dateiname eines Treffers (auch aus der Normensuche, dort ohne Pfad)."""
+    return treffer.get("bezeichnung"), treffer.get("titel"), _dateiname(treffer.get("pfad"))
+
+
+def _genaue_nummer_vor(liste, gesucht, namen):
+    """Einträge, deren eigene Normnummer (Kennung, Titel oder Dateiname beginnt damit) genau einer gesuchten Nummer
+    entspricht, nach vorn; sonst bleibt die Reihenfolge. Ohne Normnummer in der Frage unverändert.
+    Ursache (0.2.9): Das Feld nummern enthält jede im Text erwähnte Nummer; eine Norm, die oft auf DIN EN ISO 6946
+    verweist (DIN EN ISO 13788), bekam denselben Nummernbonus und mehr Textpunkte als die 6946 selbst."""
+    if not gesucht:
+        return liste
+    merk = {}
+
+    def genau(eintrag):
+        schluessel = namen(eintrag)
+        if schluessel not in merk:
+            eigene = [eigene_normnummer(n) for n in schluessel if n]
+            merk[schluessel] = any(g.passt_zu(e) for g in gesucht for e in eigene)
+        return merk[schluessel]
+    vorn = [e for e in liste if genau(e)]
+    return vorn + [e for e in liste if not genau(e)] if vorn else liste
 
 
 def _mischen(eigene, fremde):

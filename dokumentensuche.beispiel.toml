@@ -19,6 +19,9 @@ pfade = ["<Ordner, der durchsucht werden soll>"]
 # fragenbruecke = "<JSONL mit Begriffen und Beispielfragen je Abschnitt, README „Fragen in Alltagssprache“>"
 # fragenbruecke_gewicht = 0.5           # Gewicht des eigenen Wortfelds (Abschnittstext 3,0)
 # fragenbruecke_bedeutung = true        # Text auch in die Bedeutungssuche (Umschalten: Sammlung wird neu gelesen)
+# profil = true                         # Profil je Sammlung (README „Normprofil je Sammlung“); ohne die drei
+# profil_gewicht = 4.0                  #   Schlüssel gilt [allgemein] profil_gewicht = 2.0 wie bis 0.2.9
+# profil_begriffe = "<JSONL: eine Zeile je Datei mit datei und begriffe>"
 
 # Weitere Sammlungen, z. B. Akten mit einer Projektliste:
 # [[sammlung]]
@@ -82,7 +85,7 @@ pfade = ["<Ordner, der durchsucht werden soll>"]
 # reranker_ki_zeichen = 1600
 # reranker_ki_zeitlimit = 30         # Sekunden, danach Reihenfolge ohne KI und 60 s Pause
 # reranker_ki_schwach_unter = 1      # beste Note darunter: „Keine sichere Fundstelle“; 0 = aus
-# ki_begriffe = true          # KI-Begriffe beim nächsten Neubau übernehmen
+# ki_begriffe = true          # KI-Begriffe beim nächsten Neubau übernehmen (Sammlungen ohne eigenes profil_begriffe)
 # ki_anfragen_online = false  # eigene Suchanfragen auch an eine Online-KI (Suchvorschläge, Synonyme)
 # suchprotokoll = false       # schwache Suchanfragen lokal merken (für Synonymvorschläge)
 

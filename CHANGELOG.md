@@ -2,6 +2,29 @@
 <!-- SPDX-FileCopyrightText: 2026 Energiefabrik Dresden GmbH -->
 # Änderungen
 
+## 0.2.10 – 19.12.2026
+
+**Normprofil je Sammlung.** Neue Schlüssel je `[[sammlung]]`: `profil = true|false`, `profil_gewicht` (Vorgabe 4,0,
+0 bis 10) und `profil_begriffe` (JSONL, eine Zeile je Datei: `{"datei": "<relativer Pfad>", "begriffe": [...]}`).
+
+- Die Suche fragt das Feld `profil` nur für Sammlungen ab, die es nutzen, jeweils mit deren Gewicht. Haben alle
+  Sammlungen dasselbe Gewicht, bleibt die Abfrage wie bisher (gleiche Werte).
+- Neue, geänderte, entfernte oder fehlende Begriffsdatei: der nächste Aufbau liest die Sammlung neu (wie bei der
+  Fragenbrücke) und meldet, für wie viele Dateien Begriffe vorlagen und welche Einträge keine Datei fanden.
+- Rückwärtsverträglich: Ohne die neuen Schlüssel gilt wie bisher `[allgemein] profil_gewicht` (Vorgabe 2,0) und
+  `<Datenordner>/ki/begriffe.jsonl` mit `ki_begriffe`. Eine Sammlung mit eigenen Profil-Schlüsseln nimmt nur ihre
+  eigene Datei; der Hinweis „neue KI-Begriffe“ erscheint nur noch, wenn eine Sammlung die alte Datei nutzt.
+- Messung an 626 Normen (567 mit Begriffen, Stufe pc, ohne Cross-Encoder): Platz 1 bei 120 statt 115 von 131
+  Fachfragen, 43 statt 41 von 50 Kontrollfragen, 13 statt 10 von 30 Alltagsfragen; auf 36 vorab festgelegten neuen
+  Fragen 29 statt 23. Antwortzeit unverändert.
+
+**Normnummer zuerst.** „DIN EN ISO 6946“ über alle Sammlungen setzte DIN EN ISO 13788 auf Platz 1. Ursache: Das Feld
+`nummern` enthält jede im Text erwähnte Nummer; eine Norm, die oft auf die 6946 verweist, bekam denselben Nummernbonus
+und mehr Textpunkte. Jetzt stehen Dokumente, deren eigene Nummer (Kennung, Titel oder Dateiname) genau der gesuchten
+entspricht, vor Dokumenten, die sie nur erwähnen, auch zwischen eigenen Treffern und Treffern der Normensuche. Teil und
+Blatt („DIN 4108-2“, „VDI 2035 Blatt 1“) und Zusatz („DIN 4108 Beiblatt 2“) werden unterschieden. Der Index bleibt
+gleich; ohne Normnummer in der Frage ändert sich nichts.
+
 ## 0.2.9 – 19.12.2026
 
 Neueste Bibliotheken. Suchergebnisse, Index und Konfiguration bleiben unverändert; ein Neuaufbau ist nicht nötig.

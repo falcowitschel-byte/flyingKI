@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Energiefabrik Dresden GmbH
 [project]
 name = "dokumentensuche"
-version = "0.2.9"
+version = "0.2.10"
 description = "Lokale Suche über eigene Ablagen (Normen, Gesetze, Richtlinien, Akten) ohne Internet, mit optionaler Bedeutungssuche: Weboberfläche, Kommandozeile, MCP-Server"
 readme = "README.md"
 license = "AGPL-3.0-or-later"

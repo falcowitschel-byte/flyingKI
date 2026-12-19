@@ -37,6 +37,49 @@ MUSTER = {
 }
 
 
+# Normnummer genau: Reihe, Nummer, Teil (-2, Blatt 2, Teil 2) und Zusatz (Beiblatt, Berichtigung, Änderung). Nur für
+# den Vergleich „eigene Nummer eines Dokuments = gesuchte Nummer“; der Index nutzt weiter MUSTER["Norm"].
+NORM_GENAU = re.compile(
+    r"(?<![\w-])(DIN(?:[ /](?:TS|SPEC))?(?: EN)?(?: ISO)?(?: IEC)?(?: V)?|EN(?: ISO)?|ISO|VDI|DVGW [GW]|VDE|AGI|DWA-[AM])"
+    r"\s+(\d{3,5})(?!\d)(?:-(\d{1,3}(?:\.\d{1,2}(?!\d))?)(?!\d)|\s+(?:Blatt|Teil)\s+(\d{1,3}(?:\.\d{1,2}(?!\d))?)(?!\d))?"
+    r"(?:\s*(Beiblatt|Bbl\b\.?|Berichtigung|Ber\b\.?|Änderung|A(?=\d))\s*(\d{1,2})?(?!\d))?", re.I)
+ZUSATZ = {kurz: name for name, kurzformen in {"beiblatt": ("bbl",), "berichtigung": ("ber",), "änderung": ("a",)}.items()
+          for kurz in (name, *kurzformen)}
+
+
+@dataclass(frozen=True)
+class Normnummer:
+    reihe: tuple  # ("DIN", "EN", "ISO")
+    nummer: str
+    teil: str = ""
+    zusatz: str = ""  # beiblatt, berichtigung, änderung
+    zusatz_nr: str = ""
+
+    def passt_zu(self, eigene):
+        """Ist eigene (die Nummer eines Dokuments) genau diese gesuchte Nummer? Die Reihe darf vorn länger sein
+        („ISO 6946“ passt zu DIN EN ISO 6946), Nummer, Teil und Zusatz müssen gleich sein."""
+        return (eigene is not None and eigene.nummer == self.nummer and eigene.teil == self.teil
+                and eigene.zusatz == self.zusatz and self.zusatz_nr in ("", eigene.zusatz_nr)
+                and eigene.reihe[len(eigene.reihe) - len(self.reihe):] == self.reihe)
+
+
+def _normnummer(m):
+    reihe = tuple(re.split(r"[ /]+", m.group(1).upper().replace("DIN TS", "DIN/TS")))
+    zusatz = ZUSATZ[m.group(5).lower().rstrip(".")] if m.group(5) else ""
+    return Normnummer(reihe, m.group(2), m.group(3) or m.group(4) or "", zusatz, m.group(6) or "")
+
+
+def normnummern(text):
+    """Alle Normnummern im Text (z. B. in einer Suchanfrage), genau mit Teil und Zusatz."""
+    return list(dict.fromkeys(_normnummer(m) for m in NORM_GENAU.finditer(text or "")))
+
+
+def eigene_normnummer(text):
+    """Normnummer, mit der eine Kennung, ein Titel oder ein Dateiname beginnt, sonst None."""
+    m = NORM_GENAU.match((text or "").replace("_", " ").strip())
+    return _normnummer(m) if m else None
+
+
 def muster_mit(zusatz):
     """Vorgabemuster plus eigene Muster aus der Konfiguration (Treffer = ganze Fundstelle)."""
     alle = dict(MUSTER)
