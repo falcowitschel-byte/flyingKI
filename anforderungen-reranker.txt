@@ -2,24 +2,26 @@
 # SPDX-FileCopyrightText: 2026 Energiefabrik Dresden GmbH
 # Optionales Zusatzpaket: Nachsortierung (Reranker) im starken Modus. Modell separat (dokumentensuche zusatz reranker).
 onnxruntime==1.32.0
+# tokenizers 1.0.0 (15.12.2026) ist laut eigener Paketbeschreibung „not for release yet“ und baut die
+# Schnittstelle um (Tokenizer.encode/encode_batch entfallen); bis zu einer stabilen 1.x bleibt die letzte stabile 0.23.3
 tokenizers==0.23.3
 numpy==2.5.5
 flatbuffers==26.12.11
 packaging==26.4
-protobuf==7.37.0
+protobuf==7.37.1
 # Abhängigkeiten von tokenizers (huggingface_hub wird nur importiert, nie zum Laden aus dem Netz benutzt)
-huggingface_hub==2.7.0
-filelock==4.5.3
+huggingface_hub==2.8.0
+filelock==4.7.0
 fsspec==2026.9.0
 hf-xet==1.8.2
 httpcore2==2.18.1
 httpx2==2.18.1
-PyYAML==6.0.4
-tqdm==4.70.1
+PyYAML==6.0.5
+tqdm==4.70.2
 truststore==0.10.5
 colorama==0.4.6 ; platform_system == "Windows"
 # nur zum Kürzen des Modells auf die eigenen Wortbausteine
-onnx==1.23.2
+onnx==1.24.0
 ml_dtypes==0.7.0
 # Abhängigkeiten von huggingface_hub, httpx2 und onnx (gleiche Versionen wie requirements-mcp.lock)
 anyio==4.16.0

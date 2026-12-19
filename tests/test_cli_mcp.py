@@ -83,6 +83,7 @@ class TestCli(unittest.TestCase):
 @unittest.skipUnless(importlib.util.find_spec("mcp"), "Baustein MCP nicht installiert")
 class TestMcp(unittest.TestCase):
     def test_im_prozess(self):
+        from mcp import Client
         from dokumentensuche import mcp_server
         o = hilfe.Ordner()
         try:
@@ -90,23 +91,25 @@ class TestMcp(unittest.TestCase):
             app = mcp_server.bauen(k)
 
             async def ablauf():
-                ergebnisse = []
-                for name, argumente in (("suchen", {"frage": "Glaser"}), ("vervollstaendigen", {"eingabe": "4108"}),
-                                        ("status", {})):
-                    ergebnisse.append(await app.call_tool(name, argumente))
-                quelle = ergebnisse[0][0].text.split()[0]
-                ergebnisse.append(await app.call_tool("lesen", {"quelle": quelle}))
-                ergebnisse.append(await app.call_tool("verknuepfung", {"quelle": quelle}))
-                ergebnisse.append(await app.call_tool("suchen", {"frage": "Glaser", "ausfuehrlich": True}))
-                return ergebnisse, quelle
-            ergebnisse, quelle = asyncio.run(ablauf())
-            self.assertEqual(len(ergebnisse), 6)
-            knapp, ausfuehrlich = ergebnisse[0][0].text, ergebnisse[5][0].text
+                async with Client(app, raise_exceptions=True) as client:
+                    async def text(name, argumente):
+                        erg = await client.call_tool(name, argumente)
+                        self.assertFalse(erg.is_error, erg.content)
+                        self.assertIsNone(erg.structured_content, "nur ein Inhaltsblock, keine Doppelung")
+                        return erg.content[0].text
+                    knapp = await text("suchen", {"frage": "Glaser"})
+                    quelle = knapp.split()[0]
+                    weitere = [await text("vervollstaendigen", {"eingabe": "4108"}), await text("status", {}),
+                               await text("lesen", {"quelle": quelle}), await text("verknuepfung", {"quelle": quelle})]
+                    return knapp, quelle, weitere, await text("suchen", {"frage": "Glaser", "ausfuehrlich": True})
+            knapp, quelle, weitere, ausfuehrlich = asyncio.run(ablauf())
             self.assertIn("DIN 4108-3", knapp)
             self.assertTrue(quelle.startswith("D"))
             self.assertEqual(json.loads(ausfuehrlich)["treffer"][0]["quelle"], quelle)
             self.assertLess(len(knapp) * 2, len(ausfuehrlich), "knappe Antwort höchstens halb so lang")
-            self.assertTrue(ergebnisse[3][0].text.startswith(f"[{quelle}]"))
+            self.assertIn("4108", weitere[0])
+            self.assertTrue(json.loads(weitere[1])["dokumente"])
+            self.assertTrue(weitere[2].startswith(f"[{quelle}]"))
         finally:
             o.aufraeumen()
 
@@ -116,43 +119,43 @@ class TestMcp(unittest.TestCase):
         self.assertIn("pypdfium2", sys.modules)
 
     def test_stdio(self):
-        from mcp import ClientSession, StdioServerParameters
-        from mcp.client.stdio import stdio_client
+        """Server als Unterprozess über stdio: älterer Handshake (initialize, z. B. Claude Code, Codex) und
+        Protokoll 2026-07-28 (server/discover)."""
+        from mcp import Client, StdioServerParameters
         o = hilfe.Ordner()
         try:
             k, _ = hilfe.alles(o)
-
-            async def ablauf():
-                umgebung = {"DOKUMENTENSUCHE_HOME": str(o.daten), "DOKUMENTENSUCHE_MODUS": "sparsam",
-                            "PYTHONPATH": str(hilfe.PAKET), "PATH": os.environ.get("PATH", "")}
-                server = StdioServerParameters(command=sys.executable, args=["-m", "dokumentensuche", "--konfig",
-                                                                             k.quelle, "mcp"], env=umgebung)
-                async with stdio_client(server) as (lesen, schreiben):
-                    async with ClientSession(lesen, schreiben) as sitzung:
-                        await sitzung.initialize()
-                        werkzeuge = {w.name: w for w in (await sitzung.list_tools()).tools}
-                        self.assertEqual(set(werkzeuge), {"suchen", "vervollstaendigen", "lesen", "verknuepfung",
-                                                          "status"})
-                        self.assertTrue(all(w.annotations.readOnlyHint for w in werkzeuge.values()))
-                        async def text(name, argumente):
-                            erg = await sitzung.call_tool(name, argumente)
-                            self.assertFalse(erg.isError, erg.content)
-                            self.assertIsNone(erg.structuredContent, "nur ein Inhaltsblock, keine Doppelung")
-                            return erg.content[0].text
-                        r = await text("suchen", {"frage": "Sonneneintragskennwert"})
-                        self.assertIn("DIN 4108-2", r.splitlines()[0])
-                        voll = json.loads(await text("suchen", {"frage": "Sonneneintragskennwert",
-                                                                 "ausfuehrlich": True}))
-                        self.assertEqual(voll["modus"], "sparsam")
-                        v = await text("vervollstaendigen", {"eingabe": "bv25"})
-                        self.assertTrue(v.startswith("BV-25-117"))
-                        q = r.split()[0]
-                        self.assertIn("Tabelle 3", await text("lesen", {"quelle": q, "seite": 3}))
-                        self.assertTrue(json.loads(await text("verknuepfung", {"quelle": q})))
-                        self.assertTrue(json.loads(await text("status", {}))["dokumente"])
-            asyncio.run(asyncio.wait_for(ablauf(), 180))  # hängt der Server, schlägt der Test fehl statt zu warten
+            umgebung = {"DOKUMENTENSUCHE_HOME": str(o.daten), "DOKUMENTENSUCHE_MODUS": "sparsam",
+                        "PYTHONPATH": str(hilfe.PAKET), "PATH": os.environ.get("PATH", "")}
+            server = StdioServerParameters(command=sys.executable, args=["-m", "dokumentensuche", "--konfig",
+                                                                         k.quelle, "mcp"], env=umgebung)
+            for modus in ("legacy", "auto"):
+                with self.subTest(modus=modus):
+                    asyncio.run(asyncio.wait_for(self._stdio_ablauf(Client(server, mode=modus)), 180))
         finally:
             o.aufraeumen()
+
+    async def _stdio_ablauf(self, client):  # hängt der Server, schlägt der Test nach 180 s fehl statt zu warten
+        async with client:
+            werkzeuge = {w.name: w for w in (await client.list_tools()).tools}
+            self.assertEqual(set(werkzeuge), {"suchen", "vervollstaendigen", "lesen", "verknuepfung", "status"})
+            self.assertTrue(all(w.annotations.read_only_hint for w in werkzeuge.values()))
+
+            async def text(name, argumente):
+                erg = await client.call_tool(name, argumente)
+                self.assertFalse(erg.is_error, erg.content)
+                self.assertIsNone(erg.structured_content, "nur ein Inhaltsblock, keine Doppelung")
+                return erg.content[0].text
+            r = await text("suchen", {"frage": "Sonneneintragskennwert"})
+            self.assertIn("DIN 4108-2", r.splitlines()[0])
+            voll = json.loads(await text("suchen", {"frage": "Sonneneintragskennwert", "ausfuehrlich": True}))
+            self.assertEqual(voll["modus"], "sparsam")
+            v = await text("vervollstaendigen", {"eingabe": "bv25"})
+            self.assertTrue(v.startswith("BV-25-117"))
+            q = r.split()[0]
+            self.assertIn("Tabelle 3", await text("lesen", {"quelle": q, "seite": 3}))
+            self.assertTrue(json.loads(await text("verknuepfung", {"quelle": q})))
+            self.assertTrue(json.loads(await text("status", {}))["dokumente"])
 
 
 if __name__ == "__main__":

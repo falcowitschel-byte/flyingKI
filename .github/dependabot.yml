@@ -7,8 +7,13 @@ updates:
     directory: "/"
     schedule:
       interval: weekly
+    # neue Fassungen erst nach einer Woche vorschlagen (Schutz vor kurzlebigen oder zurückgezogenen Releases)
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 7

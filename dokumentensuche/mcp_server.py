@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Energiefabrik Dresden GmbH
 """MCP-Server mit den Werkzeugen suchen, vervollstaendigen, lesen, verknuepfung und status, nur lesend.
-Paket mcp 1.30.0 (FastMCP). Über stdio (Vorgabe) oder streamable HTTP (`dokumentensuche mcp --http`) für Agenten
-auf einem Server oder in einem Container: Adresse, erlaubte Hosts und Token wie bei der Weboberfläche (zugang.py)."""
+Paket mcp 2.x (MCPServer). Über stdio (Vorgabe) oder streamable HTTP (`dokumentensuche mcp --http`) für Agenten
+auf einem Server oder in einem Container: Adresse, erlaubte Hosts und Token wie bei der Weboberfläche (zugang.py).
+Clients mit dem älteren Handshake (initialize) und mit Protokoll 2026-07-28 (server/discover) werden bedient."""
 import contextlib
 import json
 import re
 from pathlib import PurePath
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server import MCPServer
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import ToolAnnotations
 
-from . import bedeutung, zugang
+from . import __version__, bedeutung, zugang
 from .suche import Dienst
 
 ANWEISUNG = (
@@ -23,7 +24,8 @@ ANWEISUNG = (
     "Treffer); ausfuehrlich=true liefert alle Felder.")
 AUSZUG = 160
 DATEIEN_ZEILE = 12
-LESEND = ToolAnnotations(readOnlyHint=True, destructiveHint=False, openWorldHint=False)
+PFAD = "/mcp"
+LESEND = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=False)
 
 
 def sicherheit(konfig, port):
@@ -36,11 +38,11 @@ def sicherheit(konfig, port):
                                      allowed_origins=herkunft)
 
 
-def bauen(konfig, port=None):
+def bauen(konfig):
+    """Server mit fünf lesenden Werkzeugen. mcp 2 führt synchrone Werkzeuge in einem Arbeitsfaden aus; der Dienst
+    ist dafür ausgelegt (Sperre, SQLite ohne Fadenbindung, Meldungen je Faden) wie bei der Weboberfläche."""
     dienst = Dienst(konfig)
-    port = konfig.mcp_port if port is None else port
-    app = FastMCP("Dokumentensuche", log_level="WARNING", instructions=ANWEISUNG, host=konfig.adresse, port=port,
-                  transport_security=sicherheit(konfig, port))
+    app = MCPServer("Dokumentensuche", version=__version__, instructions=ANWEISUNG, log_level="WARNING")
 
     @app.tool(annotations=LESEND, structured_output=False)
     def suchen(frage: str, sammlung: str | None = None, dokumentart: str | None = None, anzahl: int = 5,
@@ -149,6 +151,12 @@ def lesbar(antwort):
     return aus + (antwort.get("text") or "")
 
 
+def http_app(app, konfig, port):
+    """ASGI-Anwendung für streamable HTTP unter /mcp mit Host- und Origin-Prüfung (ohne Token, siehe mit_token)."""
+    return app.streamable_http_app(streamable_http_path=PFAD, transport_security=sicherheit(konfig, port),
+                                   host=konfig.adresse)
+
+
 def mit_token(app, token):
     """ASGI-Hülle: jede HTTP-Anfrage braucht Authorization: Bearer <Token> (ohne Token unverändert)."""
     if not token:
@@ -177,15 +185,15 @@ def vorladen():
 
 
 def starten(konfig, http=False, port=None):  # pragma: no cover - stdio im Test als Unterprozess, HTTP mit mit_token()
-    app = bauen(konfig, port)
+    app = bauen(konfig)
     if not http:
         vorladen()
-        app.run(transport="stdio")
+        app.run("stdio")
         return
     import uvicorn
+    port = konfig.mcp_port if port is None else port
     token = zugang.token()
     for zeile in zugang.hinweise(konfig.adresse, bool(token)):
         print(zeile, flush=True)
-    print(f"MCP über HTTP: http://{konfig.adresse}:{app.settings.port}{app.settings.streamable_http_path}", flush=True)
-    uvicorn.run(mit_token(app.streamable_http_app(), token), host=konfig.adresse, port=app.settings.port,
-                log_level="warning")
+    print(f"MCP über HTTP: http://{konfig.adresse}:{port}{PFAD}", flush=True)
+    uvicorn.run(mit_token(http_app(app, konfig, port), token), host=konfig.adresse, port=port, log_level="warning")

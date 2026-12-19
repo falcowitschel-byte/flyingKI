@@ -9,14 +9,14 @@ Wheelhouse des Releases); jede Wheel bringt ihre eigenen Lizenztexte mit (`*.dis
 Stand: 19.12.2026, erzeugt mit `werkzeuge/drittlizenzen.py` aus den Metadaten einer Installation mit allen
 Bausteinen (`requirements.lock`, `requirements-mcp.lock`, `requirements-reranker.lock`, `requirements-semantik.lock`;
 Linux, Python 3.14; unter Python 3.12 dieselben Pakete und Versionen). Unter
-Windows kommen `pywin32` (PSF-2.0) und `colorama` (BSD-3-Clause) hinzu.
+Windows kommen `pywin32` (PSF-2.0, MCP) und `colorama` (BSD-3-Clause, Reranker/Bedeutung) hinzu.
 
 Welche Pakete zu welchem Baustein gehören:
 
 | Baustein | Sperrdatei | Pakete |
 |---|---|---|
 | Kern | `requirements.lock` | tantivy, pypdfium2 |
-| MCP-Server | `requirements-mcp.lock` | mcp und seine Abhängigkeiten (anyio, httpx, pydantic, starlette, uvicorn …) |
+| MCP-Server | `requirements-mcp.lock` | mcp 2 und seine Abhängigkeiten (anyio, httpx2, pydantic, starlette, uvicorn …) |
 | Reranker | `requirements-reranker.lock` | onnxruntime, tokenizers, numpy, onnx und ihre Abhängigkeiten |
 | Bedeutungssuche | `requirements-semantik.lock` | dieselben Pakete wie der Reranker |
 
@@ -27,51 +27,47 @@ Welche Pakete zu welchem Baustein gehören:
 | annotated-types | 0.8.0 | MIT |
 | anyio | 4.16.0 | MIT |
 | attrs | 26.1.0 | MIT |
-| certifi | 2026.11.20 | Mozilla Public License 2.0 (MPL 2.0) |
 | cffi | 2.1.1 | MIT-0 |
 | click | 8.5.1 | BSD-3-Clause |
 | cryptography | 51.0.1 | Apache-2.0 OR BSD-3-Clause |
-| filelock | 4.5.3 | MIT |
+| filelock | 4.7.0 | MIT |
 | flatbuffers | 26.12.11 | Apache 2.0 |
 | fsspec | 2026.9.0 | BSD-3-Clause |
 | h11 | 0.16.0 | MIT License |
 | hf-xet | 1.8.2 | Apache-2.0 |
-| httpcore | 1.0.9 | BSD-3-Clause |
 | httpcore2 | 2.18.1 | BSD-3-Clause |
-| httpx | 0.29.0 | BSD-3-Clause |
-| httpx-sse | 0.4.3 | MIT |
 | httpx2 | 2.18.1 | BSD-3-Clause |
-| huggingface_hub | 2.7.0 | Apache Software License |
+| huggingface_hub | 2.8.0 | Apache Software License |
 | idna | 3.22 | BSD-3-Clause |
 | jsonschema | 4.26.0 | MIT |
 | jsonschema-specifications | 2025.9.1 | MIT |
-| mcp | 1.30.0 | MIT License |
+| mcp | 2.4.0 | MIT License |
+| mcp-types | 2.4.0 | MIT License |
 | ml_dtypes | 0.7.0 | Apache-2.0 |
 | numpy | 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 |
-| onnx | 1.23.2 | Apache-2.0 |
+| onnx | 1.24.0 | Apache-2.0 |
 | onnxruntime | 1.32.0 | MIT License |
+| opentelemetry-api | 1.46.2 | Apache-2.0 |
 | packaging | 26.4 | Apache-2.0 OR BSD-2-Clause |
-| protobuf | 7.37.0 | BSD-3-Clause |
+| protobuf | 7.37.1 | BSD-3-Clause |
 | pycparser | 3.12 | BSD-3-Clause |
 | pydantic | 2.14.4 | MIT |
-| pydantic-settings | 2.16.4 | MIT |
 | pydantic_core | 2.50.5 | MIT |
 | PyJWT | 2.15.1 | MIT |
 | pypdfium2 | 5.15.2 | BSD-3-Clause, Apache-2.0, dependency licenses |
-| python-dotenv | 1.2.4 | BSD-3-Clause |
-| python-multipart | 0.0.34 | Apache-2.0 |
-| PyYAML | 6.0.4 | MIT License |
+| python-multipart | 0.0.37 | Apache-2.0 |
+| PyYAML | 6.0.5 | MIT License |
 | referencing | 0.37.0 | MIT |
 | rpds-py | 2026.9.1 | MIT |
-| sse-starlette | 3.7.2 | BSD-3-Clause |
-| starlette | 1.10.0 | BSD-3-Clause |
+| sse-starlette | 4.0.1 | BSD-3-Clause |
+| starlette | 1.11.2 | BSD-3-Clause |
 | tantivy | 0.27.0 | MIT |
 | tokenizers | 0.23.3 | Apache Software License |
-| tqdm | 4.70.1 | MPL-2.0 AND MIT |
+| tqdm | 4.70.2 | MPL-2.0 AND MIT |
 | truststore | 0.10.5 | MIT |
 | typing-inspection | 0.4.5 | MIT |
 | typing_extensions | 4.16.0 | PSF-2.0 |
-| uvicorn | 0.56.0 | BSD-3-Clause |
+| uvicorn | 0.58.0 | BSD-3-Clause |
 
 ## Gebündelte Bibliotheken in Wheels
 
@@ -112,7 +108,7 @@ Welche Pakete zu welchem Baustein gehören:
 |---|---|---|
 | MIT, MIT-0, 0BSD, BSD-2-Clause, BSD-3-Clause, ISC, Zlib, CC0-1.0, Unicode-3.0 | ja | freizügig, nur Hinweis- und Lizenztextpflicht |
 | Apache-2.0 | ja | mit GPLv3/AGPLv3 verträglich (nicht mit GPLv2) |
-| MPL-2.0 (certifi, tqdm) | ja | Abschnitt 3.3 erlaubt die Verbindung mit (A)GPL; keine Kennzeichnung „Incompatible With Secondary Licenses“ |
+| MPL-2.0 (tqdm) | ja | Abschnitt 3.3 erlaubt die Verbindung mit (A)GPL; keine Kennzeichnung „Incompatible With Secondary Licenses“ |
 | PSF-2.0 (typing_extensions, pywin32) | ja | von der FSF als GPL-verträglich eingestuft |
 | FreeType FTL (in pypdfium2) | ja | mit GPLv3 verträglich; zusätzlich alternativ GPL-2.0 |
 | GPL-3.0 mit GCC Runtime Library Exception (numpy-Wheels) | ja | Ausnahme erlaubt die Weitergabe mit beliebig lizenzierten Programmen |

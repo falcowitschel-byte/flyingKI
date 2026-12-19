@@ -138,9 +138,9 @@ class TestMcpHttp(unittest.TestCase):
             k.hosts = ()
             self.assertFalse(mcp_server.sicherheit(k, 8766).enable_dns_rebinding_protection)
             k.adresse = "127.0.0.1"
-            app = mcp_server.bauen(k, 9999)
-            self.assertEqual((app.settings.host, app.settings.port), ("127.0.0.1", 9999))
-            self.assertIn("localhost:9999", app.settings.transport_security.allowed_hosts)
+            self.assertIn("localhost:9999", mcp_server.sicherheit(k, 9999).allowed_hosts)
+            asgi = mcp_server.http_app(mcp_server.bauen(k), k, 9999)
+            self.assertEqual([r.path for r in asgi.routes], [mcp_server.PFAD])
         finally:
             o.aufraeumen()
 
@@ -164,6 +164,57 @@ class TestMcpHttp(unittest.TestCase):
         asyncio.run(lauf(huelle, [(b"authorization", b"Bearer geheim")]))
         asyncio.run(huelle({"type": "lifespan"}, None, None))
         self.assertEqual(gerufen, ["http", "lifespan"])
+
+    def test_http_lauf(self):
+        """Echter Server (uvicorn) auf 127.0.0.1: ohne Token 401, fremder Host 421, Client mit Token ok."""
+        import socket
+        import time
+
+        import httpx2
+        import uvicorn
+        from mcp import ClientSession
+        from mcp.client.streamable_http import streamable_http_client
+
+        from dokumentensuche import mcp_server
+        o = hilfe.Ordner()
+        with socket.socket() as frei:
+            frei.bind(("127.0.0.1", 0))
+            port = frei.getsockname()[1]
+        try:
+            k, _ = hilfe.alles(o)
+            asgi = mcp_server.mit_token(mcp_server.http_app(mcp_server.bauen(k), k, port), "geheim")
+            server = uvicorn.Server(uvicorn.Config(asgi, host="127.0.0.1", port=port, log_level="warning"))
+            faden = threading.Thread(target=server.run, daemon=True)
+            faden.start()
+            frist = time.monotonic() + 30
+            while not server.started and time.monotonic() < frist:
+                time.sleep(0.05)
+            self.assertTrue(server.started)
+
+            def roh(kopf):
+                verbindung = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+                verbindung.request("POST", mcp_server.PFAD, body=b"{}", headers=kopf)
+                return verbindung.getresponse().status
+            self.assertEqual(roh({"Content-Type": "application/json"}), 401)
+            self.assertEqual(roh({"Authorization": "Bearer geheim", "Host": "evil.example",
+                                  "Content-Type": "application/json"}), 421)
+
+            async def ablauf():
+                async with httpx2.AsyncClient(headers={"Authorization": "Bearer geheim"}) as netz, \
+                        streamable_http_client(f"http://localhost:{port}{mcp_server.PFAD}", http_client=netz) as (
+                            lesen, schreiben), ClientSession(lesen, schreiben) as sitzung:
+                    await sitzung.initialize()
+                    namen = {w.name for w in (await sitzung.list_tools()).tools}
+                    antwort = await sitzung.call_tool("suchen", {"frage": "Glaser"})
+                    return namen, antwort
+            namen, antwort = asyncio.run(asyncio.wait_for(ablauf(), 60))
+            self.assertIn("suchen", namen)
+            self.assertIn("DIN 4108-3", antwort.content[0].text)
+        finally:
+            with contextlib.suppress(NameError):
+                server.should_exit = True
+                faden.join(10)
+            o.aufraeumen()
 
 
 class TestGrossePdf(unittest.TestCase):

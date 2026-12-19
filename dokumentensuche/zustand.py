@@ -32,7 +32,9 @@ META_FELDER = ("sammlung", "pfad", "rel", "groesse", "mtime", "pruefsumme", "end
                "dokumentart", "bezeichnung", "nummer", "kern", "teil", "zusatz", "ausgabe", "ausgabe_quelle",
                "kurzname", "stand", "datum", "seiten", "abschnitte", "akte", "fehler", "gelesen", "gekuerzt",
                "absender")
-NEUE_SPALTEN = ("gekuerzt", "absender")  # seit 0.1.1; ältere Zustände werden ergänzt
+# seit 0.1.1; ältere Zustände werden ergänzt (feste Anweisungen, keine zusammengesetzten SQL-Texte)
+NEUE_SPALTEN = {"gekuerzt": "ALTER TABLE dokumente ADD COLUMN gekuerzt TEXT",
+                "absender": "ALTER TABLE dokumente ADD COLUMN absender TEXT"}
 
 # feste Anweisung (gleiche Reihenfolge wie META_FELDER), keine zusammengesetzten SQL-Texte
 UPDATE_DOKUMENT = ("UPDATE dokumente SET "
@@ -51,9 +53,9 @@ class Zustand:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.executescript(TABELLEN)
         vorhanden = {z[1] for z in self.db.execute("PRAGMA table_info(dokumente)")}
-        for spalte in NEUE_SPALTEN:
-            if spalte not in vorhanden:  # feste Namen aus NEUE_SPALTEN, keine Eingaben
-                self.db.execute(f"ALTER TABLE dokumente ADD COLUMN {spalte} TEXT")  # nosec B608 # feste Namen
+        for spalte, anweisung in NEUE_SPALTEN.items():
+            if spalte not in vorhanden:
+                self.db.execute(anweisung)
         self.db.commit()
 
     def schliessen(self):

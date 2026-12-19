@@ -2,6 +2,39 @@
 <!-- SPDX-FileCopyrightText: 2026 Energiefabrik Dresden GmbH -->
 # Änderungen
 
+## 0.2.9 – 19.12.2026
+
+Neueste Bibliotheken. Suchergebnisse, Index und Konfiguration bleiben unverändert; ein Neuaufbau ist nicht nötig.
+
+MCP-Server auf das MCP-SDK 2 (mcp 2.4.0, bisher 1.30.0):
+
+- `FastMCP` heißt im SDK jetzt `MCPServer`; Adresse, Port und Host-Prüfung gehen nicht mehr an den Server, sondern an
+  die HTTP-Anwendung (`mcp_server.http_app`). Weg, Token, Host- und Origin-Prüfung bleiben wie bisher
+  (`http://127.0.0.1:8766/mcp`, 401 ohne Token, 421 bei fremdem Host).
+- Bedient werden Clients mit dem bisherigen Handshake (`initialize`, etwa Claude Code und Codex) und mit dem
+  Protokollstand 2026-07-28 (`server/discover`). Der Server meldet seine Version.
+- Die Werkzeuge laufen im SDK 2 in einem Arbeitsfaden; mehrere Anfragen über HTTP blockieren sich nicht mehr
+  gegenseitig. Werkzeuge, Parameter und Antworten sind unverändert.
+- Neue Abhängigkeiten des SDK: `mcp-types`, `httpx2`, `httpcore2`, `truststore`, `opentelemetry-api` (nur die
+  Schnittstelle, sendet nichts). Entfallen: `httpx`, `httpx-sse`, `httpcore`, `pydantic-settings`, `python-dotenv`,
+  `certifi`.
+- Tests: Client des SDK im Prozess, über stdio in beiden Handshakes und ein echter HTTP-Lauf (uvicorn) mit Token und
+  Host-Prüfung.
+
+Weitere Pakete: onnx 1.24.0, protobuf 7.37.1, huggingface_hub 2.8.0, filelock 4.7.0, PyYAML 6.0.5, tqdm 4.70.2,
+starlette 1.11.2, sse-starlette 4.0.1, uvicorn 0.58.0, python-multipart 0.0.37. tantivy 0.27.0, pypdfium2 5.15.2,
+onnxruntime 1.32.0 und numpy 2.5.5 waren schon aktuell.
+
+tokenizers bleibt auf 0.23.3: Die Fassung 1.0.0 (15.12.2026) beschreibt sich selbst als „not for release yet“ und baut
+die Schnittstelle um (`Tokenizer.encode`/`encode_batch` und `pre_tokenizers.Metaspace` entfallen). Die Zerlegung der
+mitgemessenen Modelle (Granite, Cross-Encoder) war in einer Probe gleich; umgestellt wird mit einer stabilen 1.x.
+
+Ersetzt den Dependabot-Vorschlag mcp 2.3.0 (#1).
+
+Sonstiges: README (Einbindung in Claude Code und Codex, `--semantik` bei der Installation, toter Verweis),
+Weboberfläche mit `color-scheme` und `theme-color` für hell und dunkel, DRITTLIZENZEN.md neu erzeugt, CodeQL-Aktion mit
+genauer Versionsangabe (v4.39.7), Docker-Beispiel `dokumentensuche:0.2.9`.
+
 ## 0.2.8 – 19.12.2026
 
 Das Projekt heißt jetzt flyingKI: <https://github.com/falcowitschel-byte/flyingKI> (die alten Adressen leiten weiter).

@@ -182,5 +182,29 @@ class TestSucheAlles(unittest.TestCase):
         self.assertLess(len(knapp) * 2, len(json.dumps(antwort, ensure_ascii=False)))
 
 
+class TestAlterZustand(unittest.TestCase):
+    def test_spalten_werden_ergaenzt(self):
+        """Ein Zustand aus 0.1.0 (ohne gekuerzt und absender) wird beim Öffnen ergänzt, die Daten bleiben."""
+        import sqlite3
+
+        from dokumentensuche import zustand
+        o = hilfe.Ordner()
+        self.addCleanup(o.aufraeumen)
+        pfad = o.wurzel / zustand.DATEINAME
+        alt = zustand.TABELLEN.replace(", gekuerzt TEXT, absender TEXT);", ");")
+        with contextlib.closing(sqlite3.connect(pfad)) as db:
+            db.executescript(alt)
+            db.execute("INSERT INTO dokumente (schluessel, sammlung, titel) VALUES ('a/x.pdf', 'a', 'Alt')")
+            db.commit()
+        z = zustand.Zustand(pfad)
+        try:
+            spalten = {zeile[1] for zeile in z.db.execute("PRAGMA table_info(dokumente)")}
+            self.assertLessEqual(set(zustand.NEUE_SPALTEN), spalten)
+            self.assertEqual(z.db.execute("SELECT titel FROM dokumente").fetchone()[0], "Alt")
+        finally:
+            z.schliessen()
+        zustand.Zustand(pfad).schliessen()  # zweites Öffnen ändert nichts mehr
+
+
 if __name__ == "__main__":
     unittest.main()

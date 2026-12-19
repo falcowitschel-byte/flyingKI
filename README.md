@@ -28,7 +28,7 @@ python.org, beim Installieren „Add to PATH“ anhaken). Die Installation nimmt
    - Linux und macOS: `./install.sh`
 
    Ohne Internet geht es mit der Wheelhouse-Datei aus dem Release, die als Pfad angehängt wird, zum Beispiel
-   `./install.sh dokumentensuche-0.2.8-wheelhouse-linux-cp314.zip`. Die Datei muss zur Python-Fassung passen
+   `./install.sh dokumentensuche-0.2.9-wheelhouse-linux-cp314.zip`. Die Datei muss zur Python-Fassung passen
    (`-cp314` für Python 3.14, `-cp312` für 3.12); sonst bricht die Installation mit einem Hinweis ab. Für den MCP-Server, die Nachsortierung oder die
    Bedeutungssuche die Datei mit `-mcp`, `-reranker` bzw. `-semantik` nehmen und `--mcp`, `--reranker` bzw.
    `--semantik` anhängen. Für mehrere Bausteine die Wheels der Dateien in einen gemeinsamen Ordner legen und den
@@ -69,13 +69,17 @@ sie mit einem Vorschlag („steht an der falschen Stelle … Meinten Sie [allgem
 
 ## Mit KI-Assistenten und Agenten nutzen
 
-- **Lokal (Claude Desktop, Codex, OpenWebUI und andere MCP-Clients):** MCP über stdio, der Client startet den
+- **Lokal (Claude Code, Claude Desktop, Codex und andere MCP-Clients):** MCP über stdio, der Client startet den
   Server selbst.
 
   ```json
   {"mcpServers": {"dokumentensuche": {"command": "/home/<nutzer>/.dokumentensuche-venv/bin/python",
                                       "args": ["-m", "dokumentensuche", "mcp"]}}}
   ```
+
+  Für Claude Code geht dasselbe mit `claude mcp add dokumentensuche -- <venv>/bin/python -m dokumentensuche mcp`,
+  für Codex mit `codex mcp add dokumentensuche -- <venv>/bin/python -m dokumentensuche mcp`. Unter Windows ist
+  `<venv>` `%LOCALAPPDATA%\dokumentensuche\venv` und das Programm `Scripts\python.exe`.
 
 - **Auf einem Server oder in einem Container:** `dokumentensuche mcp --http` bietet MCP über streamable HTTP an
   (Vorgabe `http://127.0.0.1:8766/mcp`). Adresse und Port stehen unter `[server]`. Bei einer anderen Adresse als
@@ -87,6 +91,9 @@ sie mit einem Vorschlag („steht an der falschen Stelle … Meinten Sie [allgem
   `claude mcp add --transport http dokumentensuche http://127.0.0.1:8766/mcp --header "Authorization: Bearer <Token>"`.
 - **Mit einer Online-KI:** Der MCP-Server liefert Fundstellen und Seiten an den Assistenten. Was der Assistent damit
   macht, entscheidet seine eigene Einrichtung.
+
+Der Server nutzt das MCP-SDK 2 und bedient sowohl Clients mit dem bisherigen Handshake als auch solche mit dem
+Protokollstand 2026-07-28.
 
 Werkzeuge des MCP-Servers, alle nur lesend: `suchen`, `vervollstaendigen`, `lesen`, `verknuepfung`, `status`.
 `suchen` antwortet knapp (Fundstelle, Seite, kurzer Auszug, wie gefunden); mit `ausfuehrlich=true` kommen die
@@ -336,8 +343,8 @@ Alltagssprache, die dieser Abschnitt beantwortet. Nur Begriffe und Fragen, keine
 | Festplatte | Programm: Kern rund 40 MB, mit MCP rund 80 MB, Reranker oder Bedeutungssuche zusätzlich rund 200 MB, dazu je Modell 30–70 MB (gekürzt und auf int8 umgerechnet); der ungerundete Reranker für die Stufen pc und max (`model_genau.onnx`) zusätzlich rund 125 MB. Index: zum Beispiel 175 MB für 626 Norm-PDF oder 290 MB für 22 650 Projektdateien |
 
 Die Installation legt eine eigene Python-Umgebung an (Windows `%LOCALAPPDATA%\dokumentensuche\venv`, Linux und
-macOS `~/.dokumentensuche-venv`). Sie installiert nur die Pakete aus `requirements.lock` und, mit `--mcp` oder
-`--reranker`, aus `requirements-mcp.lock` und `requirements-reranker.lock`. Jedes Paket wird gegen seine
+macOS `~/.dokumentensuche-venv`). Sie installiert nur die Pakete aus `requirements.lock` und, mit `--mcp`, `--reranker` oder
+`--semantik`, zusätzlich aus `requirements-mcp.lock`, `requirements-reranker.lock` bzw. `requirements-semantik.lock`. Jedes Paket wird gegen seine
 Prüfsumme geprüft (`pip --require-hashes`). Die Wheelhouse-Dateien des Releases enthalten dieselben Pakete für die
 Installation ohne Internet; ihre Prüfsumme steht in der `.sha256`-Datei daneben.
 
@@ -419,7 +426,7 @@ vorigen Lauf daneben. So lässt sich nachsehen, ob Synonyme, KI-Begriffe oder an
 ### Stufen (Modi)
 
 Die Suche wählt eine von vier Stufen nach dem Rechner. Eine Stufe ist nur eine Vorgabe für Fäden, Nachsortierung und
-Trefferzahl; welche Modelle installiert sind (siehe Optionale Bausteine), entscheidet die Installation.
+Trefferzahl; welche Modelle installiert sind (siehe Baukasten), entscheidet die Installation.
 
 | Stufe | wann (automatisch) | Wirkung | empfohlene Ausstattung |
 |---|---|---|---|

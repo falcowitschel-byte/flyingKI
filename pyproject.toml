@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Energiefabrik Dresden GmbH
 [project]
 name = "dokumentensuche"
-version = "0.2.8"
+version = "0.2.9"
 description = "Lokale Suche über eigene Ablagen (Normen, Gesetze, Richtlinien, Akten) ohne Internet, mit optionaler Bedeutungssuche: Weboberfläche, Kommandozeile, MCP-Server"
 readme = "README.md"
 license = "AGPL-3.0-or-later"
@@ -29,9 +29,9 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-mcp = ["mcp==1.30.0"]
-reranker = ["onnxruntime==1.32.0", "tokenizers==0.23.3", "numpy==2.5.5", "onnx==1.23.2"]
-semantik = ["onnxruntime==1.32.0", "tokenizers==0.23.3", "numpy==2.5.5", "onnx==1.23.2"]
+mcp = ["mcp==2.4.0"]
+reranker = ["onnxruntime==1.32.0", "tokenizers==0.23.3", "numpy==2.5.5", "onnx==1.24.0"]
+semantik = ["onnxruntime==1.32.0", "tokenizers==0.23.3", "numpy==2.5.5", "onnx==1.24.0"]
 
 [project.urls]
 Homepage = "https://github.com/falcowitschel-byte/flyingKI"
