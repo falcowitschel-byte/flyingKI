@@ -113,6 +113,12 @@ class TestMcp(unittest.TestCase):
         finally:
             o.aufraeumen()
 
+    def test_kurzpfad(self):
+        from dokumentensuche import mcp_server
+        self.assertEqual(mcp_server._kurzpfad("/dokumente/a.pdf"), "dokumente/a.pdf")
+        self.assertEqual(mcp_server._kurzpfad("/x/y/z/w/a.pdf"), "…/z/w/a.pdf")
+        self.assertEqual(mcp_server._kurzpfad("akte/a.pdf"), "akte/a.pdf")
+
     def test_vorladen(self):
         from dokumentensuche import mcp_server
         mcp_server.vorladen()

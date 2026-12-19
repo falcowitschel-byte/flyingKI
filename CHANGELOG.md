@@ -31,6 +31,8 @@ mitgemessenen Modelle (Granite, Cross-Encoder) war in einer Probe gleich; umgest
 
 Ersetzt den Dependabot-Vorschlag mcp 2.3.0 (#1).
 
+MCP-Antworten zeigen kurze absolute Pfade ohne doppelten Schrägstrich (`dokumente/a.pdf` statt `//dokumente/a.pdf`).
+
 Sonstiges: README (Einbindung in Claude Code und Codex, `--semantik` bei der Installation, toter Verweis),
 Weboberfläche mit `color-scheme` und `theme-color` für hell und dunkel, DRITTLIZENZEN.md neu erzeugt, CodeQL-Aktion mit
 genauer Versionsangabe (v4.39.7), Docker-Beispiel `dokumentensuche:0.2.9`.

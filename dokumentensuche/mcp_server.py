@@ -92,7 +92,9 @@ def _kurz(text, laenge):
 
 
 def _kurzpfad(pfad, teile=3):
-    stuecke = PurePath(pfad).parts
+    """Letzte Teile des Pfads mit /, ohne Wurzel ("/" oder "C:\\"): /dokumente/a.pdf -> dokumente/a.pdf."""
+    p = PurePath(pfad)
+    stuecke = p.parts[1:] if p.anchor else p.parts
     return ("…/" if len(stuecke) > teile else "") + "/".join(stuecke[-teile:])
 
 
