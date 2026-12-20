@@ -6,4 +6,4 @@ import os
 # onnxruntime (optionaler Reranker) sendet sonst Telemetrie; Laufzeit bleibt ohne Netzaufrufe.
 os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")
 
-__version__ = "0.2.10"
+__version__ = "0.2.11"

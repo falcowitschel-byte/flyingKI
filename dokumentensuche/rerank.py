@@ -12,6 +12,8 @@ gleiche Rangfolge im Mittel, aber ohne das Rauschen der int8-Umrechnung.
 import os
 from pathlib import Path
 
+from . import leistung
+
 os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")  # keine Telemetrie von onnxruntime
 
 PAKET, DOKUMENTE, JE_DOKUMENT, LAENGE, RRF_K = 8, 10, 2, 256, 10
@@ -33,6 +35,7 @@ def laden(ordner, faeden=4, genau=False):
 
 def _oeffnen(ordner, datei, faeden):
     modell, tok_datei = Path(ordner) / datei, Path(ordner) / TOKENIZER
+    leistung.bibliotheken_vorbereiten()
     try:
         import onnxruntime as ort
         from tokenizers import Tokenizer
@@ -83,6 +86,7 @@ def bewerten(sitzung, tok, frage, texte):
 
 
 def _bewerten(sitzung, tok, frage, texte):
+    leistung.bibliotheken_vorbereiten()
     import numpy as np
     kod = tok.encode_batch([(frage, t) for t in texte])
     feed = {"input_ids": np.array([k.ids for k in kod], dtype=np.int64),

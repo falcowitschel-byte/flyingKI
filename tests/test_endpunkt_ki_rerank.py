@@ -14,6 +14,16 @@ from dokumentensuche import ki, ki_rerank, konfig as K
 NUMPY = importlib.util.find_spec("numpy") is not None
 
 
+
+def setUpModule():  # noqa: N802 - Name von unittest vorgegeben
+    """Diese Tests prüfen Bausteine, die ab 0.2.11 in der Vorgabe aus sind (Bedeutungssuche, Fragenbrücke,
+    Nachsortierung „allein“): hier mit den Vorgaben bis 0.2.10."""
+    hilfe.alte_vorgaben_an()
+
+
+def tearDownModule():  # noqa: N802
+    hilfe.alte_vorgaben_aus()
+
 def _antwort(text):
     """Antwort im OpenAI-Format für ki.fragen(oeffnen=…)."""
     roh = json.dumps({"choices": [{"message": {"content": text}}]}).encode()

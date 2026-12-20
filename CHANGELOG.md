@@ -2,6 +2,38 @@
 <!-- SPDX-FileCopyrightText: 2026 Energiefabrik Dresden GmbH -->
 # Änderungen
 
+## 0.2.11 – 20.12.2026
+
+**Fäden der Rechenbibliotheken je Stufe.** Ohne Grenze rechnete numpy (OpenBLAS) bei einer Suche mit
+Bedeutungsvektoren mit so vielen Fäden, wie der Rechner Kerne hat, auch in Stufe akku, und wurde unter einer Kernquote
+stark gedrosselt. Die Stufe setzt jetzt `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` und
+`RAYON_NUM_THREADS` (tokenizers), bevor numpy, onnxruntime oder tokenizers geladen werden: akku 1, laptop 2, pc 2,
+max 4 (nie mehr als Kerne). Selbst gesetzte Umgebungsvariablen haben Vorrang. ONNX Runtime nutzt weiter die Fäden der
+Stufe (`faeden`), in Stufe pc jetzt 4 statt 8. Gemessen an 626 Normen mit Bedeutungssuche (6 Kerne, Median aus bis zu
+vier Läufen, alte/neue Fragen): akku 114/135 → 74/77 ms, laptop 155/153 → 92/101 ms, pc 208/218 → 92/99 ms, pc unter
+einer Quote von 4 Kernen 254/285 → 96/106 ms; Treffer in allen Läufen gleich. Die reine Wortsuche bleibt bei rund
+20 ms.
+
+**Index zusammenlegen.** Nach dem Neulesen vieler Dateien zählte tantivy die ersetzten Einträge bis zum Zusammenlegen
+seiner Indexteile in der Wortstatistik mit; die Reihenfolge der Treffer wich dadurch leicht von einem frischen Aufbau
+ab. `aufbauen` schreibt den Index jetzt neu, sobald mindestens 5 000 und mindestens 2 % der Einträge ersetzt sind:
+aus den gespeicherten Abschnitten und den neu im Zustand abgelegten Feldern je Dokument, ohne die Dateien erneut zu
+lesen, in einem Schritt (Suchen laufen währenddessen auf dem alten Stand weiter), mit gleichen Dokumentnummern
+(Vektoren der Bedeutungssuche bleiben gültig). Danach entspricht der Index einem frischen Aufbau. Prüfbank (626 Normen): jede zweite Datei geändert und neu gelesen → 17 787 von 70 663 Einträgen ersetzt, Platz 1 bei
+Kontrollfragen 42 statt 43, 41 von 247 Top-5-Listen anders als frisch aufgebaut; nach dem selbsttätigen Zusammenlegen
+(64 s, 0,4 GB) alle Top-5-Listen gleich dem frischen Aufbau (einzige Abweichung: zwei Scans derselben Norm tauschen
+Platz 8). Ein Nachführlauf ohne Änderung dauert wie mit 0.2.10 rund 0,25 s.
+`aufbauen --zusammenlegen` erzwingt es auch unter der Schwelle.
+Indizes aus älteren Versionen haben die Felder je Dokument noch nicht: einmal `aufbauen --neu`, bis dahin meldet der
+Aufbau den Grund und lässt den Index unverändert.
+
+**Vorgaben nach den Messungen** (README „Empfohlener Betrieb“): Wortsuche mit Normprofil ist der Hauptweg.
+`[bausteine] bedeutung` und `fragenbruecke` sind in der Vorgabe aus, `nachsortierung` ist `aus` (bisher `allein`).
+Wer sie nutzt, schaltet sie in der Konfiguration ausdrücklich ein; Index und Vektoren bleiben gültig.
+
+Bibliotheken unverändert (seit 0.2.10 keine neuen Fassungen außer tokenizers 1.0.0, das bis zu einer stabilen 1.x auf
+0.23.3 bleibt).
+
 ## 0.2.10 – 19.12.2026
 
 **Normprofil je Sammlung.** Neue Schlüssel je `[[sammlung]]`: `profil = true|false`, `profil_gewicht` (Vorgabe 4,0,

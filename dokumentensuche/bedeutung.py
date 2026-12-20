@@ -21,6 +21,7 @@ import time
 import urllib.request
 from pathlib import Path
 
+from . import leistung
 from .fragenbruecke import FELD as BRUECKE
 
 os.environ.setdefault("ORT_DISABLE_TELEMETRY", "1")  # keine Telemetrie von onnxruntime
@@ -61,6 +62,7 @@ class BedeutungFehler(Exception):
 
 def verfuegbar():
     """numpy, onnxruntime und tokenizers installiert (Extra [semantik])."""
+    leistung.bibliotheken_vorbereiten()
     try:
         import numpy  # noqa: F401
         import onnxruntime  # noqa: F401
@@ -87,6 +89,7 @@ class Lokal:
     """ONNX-Modell mit Tokenizer; Pooling und Präfixe aus bedeutung.json."""
 
     def __init__(self, ordner, faeden=1):
+        leistung.bibliotheken_vorbereiten()
         import numpy as np
         import onnxruntime as ort
         from tokenizers import Tokenizer
@@ -135,6 +138,7 @@ class Endpunkt:
     """OpenAI-kompatibler Endpunkt (/v1/embeddings), etwa Ollama: url = http://127.0.0.1:11434/v1."""
 
     def __init__(self, url, modell, schluessel_variable="", frage_praefix="", zeitlimit=120, schwach_unter=None):
+        leistung.bibliotheken_vorbereiten()
         import numpy as np
         self.np, self.url, self.modell = np, url.rstrip("/") + "/embeddings", modell
         self.schluessel = os.environ.get(schluessel_variable, "") if schluessel_variable else ""
@@ -207,6 +211,7 @@ class Ablage:
     """Lesender Zugriff auf die Vektoren eines Stands (memmap, blockweise)."""
 
     def __init__(self, stand, ordner=ORDNER):
+        leistung.bibliotheken_vorbereiten()
         import numpy as np
         self.np, self.ordner = np, Path(stand) / ordner
         info_datei = self.ordner / INFO
@@ -348,6 +353,7 @@ def aktualisieren(stand, index, dokumente, rechner, melden=print, kopf=True, pak
     eingebettet. bruecke: Sammlungen mit Fragenbrücke in der Einbettung (Änderungen erkennt der Aufbau und liest die
     Dokumente neu, dadurch werden sie hier neu eingebettet).
     """
+    leistung.bibliotheken_vorbereiten()
     import numpy as np
     _umziehen(stand, ordner, rechner.name)
     name_ordner = ordner

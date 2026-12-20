@@ -23,7 +23,7 @@ class TestStufen(unittest.TestCase):
     def test_automatisch_nach_speicher(self):
         self.assertEqual(leistung.ermitteln(NETZ | {"gesamt_mb": 7800}, {})["stufe"], "laptop")
         pc = leistung.ermitteln(NETZ | {"gesamt_mb": 15800}, {})
-        self.assertEqual((pc["stufe"], pc["modus"], pc["faeden"], pc["reranker_genau"]), ("pc", "stark", 8, True))
+        self.assertEqual((pc["stufe"], pc["modus"], pc["faeden"], pc["reranker_genau"]), ("pc", "stark", 4, True))
         self.assertEqual(leistung.ermitteln(NETZ, {})["stufe"], "pc", "Größe unbekannt: wie früher stark")
         akku = leistung.ermitteln(NETZ | {"netz": False, "gesamt_mb": 15800}, {})
         self.assertEqual((akku["stufe"], akku["modus"], akku["faeden"], akku["reranker_erlaubt"]),

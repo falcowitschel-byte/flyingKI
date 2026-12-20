@@ -28,7 +28,7 @@ python.org, beim Installieren „Add to PATH“ anhaken). Die Installation nimmt
    - Linux und macOS: `./install.sh`
 
    Ohne Internet geht es mit der Wheelhouse-Datei aus dem Release, die als Pfad angehängt wird, zum Beispiel
-   `./install.sh dokumentensuche-0.2.10-wheelhouse-linux-cp314.zip`. Die Datei muss zur Python-Fassung passen
+   `./install.sh dokumentensuche-0.2.11-wheelhouse-linux-cp314.zip`. Die Datei muss zur Python-Fassung passen
    (`-cp314` für Python 3.14, `-cp312` für 3.12); sonst bricht die Installation mit einem Hinweis ab. Für den MCP-Server, die Nachsortierung oder die
    Bedeutungssuche die Datei mit `-mcp`, `-reranker` bzw. `-semantik` nehmen und `--mcp`, `--reranker` bzw.
    `--semantik` anhängen. Für mehrere Bausteine die Wheels der Dateien in einen gemeinsamen Ordner legen und den
@@ -55,10 +55,10 @@ python.org, beim Installieren „Add to PATH“ anhaken). Die Installation nimmt
 | Vervollständigung | Nummern beim Tippen ergänzen (`bv25` → `BV-25-041 – …`) | nichts | `[bausteine] vervollstaendigung` |
 | Leistungsmodus | im Akkubetrieb oder bei wenig Speicher sparsam arbeiten | nichts | `[bausteine] leistungsmodus` |
 | Synonyme | Wärmebrücke findet auch Kältebrücke | nichts | `[bausteine] synonyme` |
-| Bedeutungssuche | findet auch Stellen, die dasselbe mit anderen Worten sagen (eine Frage in Alltagssprache findet die Stelle im Amtsdeutsch) | `install.sh --semantik`, dann `dokumentensuche zusatz bedeutung` (Download nach Rückfrage, rund 470 MB, auf der Platte bleiben rund 66 MB) und `dokumentensuche aufbauen` | `[bausteine] bedeutung` |
-| Reranker | Treffer im starken Modus nachsortieren | `install.sh --reranker`, dann `dokumentensuche zusatz reranker` (Download nach Rückfrage, rund 470 MB) | `[bausteine] reranker`, je Sammlung `nachsortierung` |
+| Bedeutungssuche | findet auch Stellen, die dasselbe mit anderen Worten sagen (eine Frage in Alltagssprache findet die Stelle im Amtsdeutsch) | `install.sh --semantik`, dann `dokumentensuche zusatz bedeutung` (Download nach Rückfrage, rund 470 MB, auf der Platte bleiben rund 66 MB) und `dokumentensuche aufbauen` | `[bausteine] bedeutung = true` (Vorgabe aus) |
+| Reranker | Treffer im starken Modus nachsortieren | `install.sh --reranker`, dann `dokumentensuche zusatz reranker` (Download nach Rückfrage, rund 470 MB) | `[bausteine] reranker`, je Sammlung `nachsortierung` (Vorgabe `aus`) |
 | Fragewörter | „warum“, „dass“, „du“ zählen nicht als Suchbegriff | nichts | `[bausteine] fragewoerter` |
-| Fragenbrücke | Fragen in Alltagssprache finden die Stelle im Fachtext | je Sammlung eine selbst erzeugte JSONL-Datei mit Begriffen und Beispielfragen (z. B. von einem Sprachmodell) | `[bausteine] fragenbruecke`, je Sammlung `fragenbruecke` |
+| Fragenbrücke | Fragen in Alltagssprache finden die Stelle im Fachtext | je Sammlung eine selbst erzeugte JSONL-Datei mit Begriffen und Beispielfragen (z. B. von einem Sprachmodell) | `[bausteine] fragenbruecke = true` (Vorgabe aus), je Sammlung `fragenbruecke` |
 | Texterkennung (OCR) | Scans ohne Textebene lesen | Tesseract selbst installieren | `[bausteine] ocr` |
 | Paperless-ngx | ein Paperless-Archiv als Quelle | laufendes Paperless und ein Token | Sammlung mit `art = "paperless"` |
 | Eigene KI | Suchbegriffe je Dokument, Synonymvorschläge, Suchvorschläge | ein lokales Modell (Ollama, llama.cpp, LM Studio) oder ein Online-Dienst | `ki_url`, `[bausteine] ki`, je Sammlung `ki` |
@@ -66,6 +66,53 @@ python.org, beim Installieren „Add to PATH“ anhaken). Die Installation nimmt
 Alle Schalter stehen mit ihren Vorgaben in `dokumentensuche.beispiel.toml`. Nötig ist nur eine Sammlung mit
 `name` und `pfade`. Unbekannte oder falsch eingeordnete Einstellungen bricht die Suche nicht ab, sondern meldet
 sie mit einem Vorschlag („steht an der falschen Stelle … Meinten Sie [allgemein] max_zeichen?“).
+
+## Empfohlener Betrieb
+
+Gemessen an 626 Normen und Regelwerken (247 Prüffragen: 131 Fach-, 50 Kontroll-, 30 Alltagsfragen, 36 neue Fragen)
+und an Vergleichssystemen, Stand 0.2.10/0.2.11, Dezember 2026. Zählweise: Rang des ersten passenden Dokuments.
+
+| Einstellung | Empfehlung | Messung |
+|---|---|---|
+| Wortsuche | immer, Hauptweg | mit Normprofil Platz 1 bei 122 von 131 Fach-, 43 von 50 Kontroll-, 12 von 30 Alltags- und 29 von 36 neuen Fragen; Antwort rund 20 ms (p50) |
+| Normprofil (`profil = true`, `profil_gewicht = 4`, `profil_begriffe` mit Praxisbegriffen) | für Normen und Regelwerke | Platz 1 (Messung 0.2.10 mit Bedeutungssuche): Fach 120 statt 115, Kontrolle 43 statt 41, Alltag 13 statt 10, neue Fragen 29 statt 23 von 36; Zeit unverändert |
+| Bedeutungssuche (`[bausteine] bedeutung`) | aus (Vorgabe ab 0.2.11) | Prüfbank: Platz 1 gesamt 205 statt 206 (Fach 120 statt 122); Kopie eines Betriebsindex: Platz 1 gesamt 202 statt 204, Platz 3 gleich (228), Alltag Platz 1 +1; Antwort 150 statt 22 ms; Aufbau 2 h 21 min auf 6 Kernen für 51 907 Abschnitte, 0,95 GB Speicher |
+| Cross-Encoder (`nachsortierung`) | aus (Vorgabe ab 0.2.11) | Fach Platz 1: 99 statt 115; nur bei Alltagsfragen Platz 10 besser (25 statt 22); +1,5 s und +0,7 GB je Suche |
+| Fragenbrücke (`[bausteine] fragenbruecke`) | aus; Baustein für eigene Anwendungen (z. B. einen Kunden-Chat mit festen Beispielfragen) | ohne Cross-Encoder kaum Wirkung (±1 auf Platz 1) |
+| Stufe auf dem Laptop | `akku` | gleiche Treffer wie pc, kürzere Antwortzeit, wenig Strom |
+
+**Wann die Bedeutungssuche sinnvoll ist:** kleine Sammlungen (bis einige zehntausend Abschnitte), deren Leser in
+Alltagssprache fragen und deren Texte andere Wörter benutzen, etwa Merkblätter für Kunden; dazu ein Rechner mit Zeit
+für den Aufbau oder ein schneller Einbettungsdienst. **Wann nicht:** Normen, Gesetze und Fachtexte, nach denen mit
+Fachbegriffen oder Nummern gesucht wird (dort gleich oder schlechter, siehe oben), und große Sammlungen auf einem
+Rechner ohne Grafikkarte (Stunden Aufbau für wenige Fragen Gewinn). Eine reine Vektorsuche (bge-m3, int8) erreichte
+an denselben Normen Platz 1 bei 82 von 131 Fach- und 37 von 50 Kontrollfragen nach 7,2 h Einbettung.
+
+**Fäden der Rechenbibliotheken (ab 0.2.11):** Ohne Grenze rechnet numpy (OpenBLAS) mit allen Kernen des Rechners.
+Bei einer Suche mit Bedeutungsvektoren ist das langsamer als wenige Fäden und unter einer Kernquote stark gedrosselt.
+Die Stufe setzt deshalb `OPENBLAS_NUM_THREADS`, `OMP_NUM_THREADS`, `MKL_NUM_THREADS` und `RAYON_NUM_THREADS`
+(tokenizers), bevor numpy oder onnxruntime geladen werden; selbst gesetzte Werte haben Vorrang.
+
+Messung an derselben Prüfbank mit Bedeutungssuche (Suchprozess auf 6 Kernen eines Servers mit vielen Kernen, Median aus
+bis zu vier Läufen, p50 je Frage für 211 alte und 36 neue Fragen). Die Treffer waren in allen Läufen gleich.
+
+| Stufe | Fäden Bibliotheken / ONNX Runtime | p50 ohne Grenze (0.2.10) | p50 0.2.11 | CPU-Last |
+|---|---|---|---|---|
+| akku | 1 / 2 | 114 / 135 ms | 74 / 77 ms | 488 % → 155 % |
+| laptop | 2 / 4 | 155 / 153 ms | 92 / 101 ms | 478 % → 325 % |
+| pc | 2 / 4 (bisher 8) | 208 / 218 ms | 92 / 99 ms | 448 % → 317 % |
+| akku, Quote 2 Kerne | 1 / 2 | 244 / 280 ms | 89 / 97 ms | |
+| pc, Quote 4 Kerne | 2 / 4 | 254 / 285 ms | 96 / 106 ms | |
+| Wortsuche allein, pc | 2 / 4 | 21 / 19 ms | 19 / 17 ms | |
+
+**Index zusammenlegen (ab 0.2.11):** Wird eine Sammlung neu gelesen (neue Begriffsdatei, höhere Zeichengrenze,
+geänderte Dateien), bleiben die ersetzten Abschnitte bis zum Zusammenlegen der Indexteile in der Wortstatistik und
+verschieben die Reihenfolge leicht. Ab 5 000 ersetzten Einträgen und mindestens 2 % des Index schreibt `aufbauen`
+den Index aus den gespeicherten Abschnitten neu, ohne die Dateien erneut zu lesen (Prüfbank: 52 876 Abschnitte
+in 64 s statt 11 min für einen Neuaufbau, danach dieselben Treffer wie frisch aufgebaut). `aufbauen --zusammenlegen`
+erzwingt es auch unter der Schwelle. Ein Nachführlauf ohne Änderung liest dafür nur `meta.json` und bleibt so schnell
+wie bisher (0,25 s). Indizes aus Versionen vor 0.2.11 brauchen einmal `aufbauen --neu`, weil ihnen die Felder je
+Dokument fehlen.
 
 ## Mit KI-Assistenten und Agenten nutzen
 
@@ -172,9 +219,12 @@ Die Bedeutungssuche findet zusätzlich Stellen, die dasselbe anders ausdrücken.
 jeden Abschnitt einmal beim Aufbau in eine Zahlenreihe um; bei der Suche wird nur noch die Frage umgerechnet. Beide
 Trefferlisten werden zusammengeführt. Ein Chat-Modell braucht es dafür nicht, und es geht nichts ins Netz.
 
+Ab 0.2.11 ist sie in der Vorgabe aus (Messung im Abschnitt „Empfohlener Betrieb“). Einschalten:
+
 ```bash
 ./install.sh --semantik              # Windows: install.ps1 -Semantik
 dokumentensuche zusatz bedeutung     # lädt multilingual-e5-small (MIT-Lizenz) nach Rückfrage, prüft die Prüfsumme
+# in der Konfiguration: [bausteine] bedeutung = true
 dokumentensuche aufbauen             # rechnet die Abschnitte um, später nur neue und geänderte
 ```
 
@@ -220,7 +270,7 @@ alle Vektoren neu.
 
 Danach `dokumentensuche aufbauen`. Wechselt das Modell, rechnet der Aufbau alle Abschnitte neu. Für einen Dienst
 außerhalb dieses Rechners erscheint ein Hinweis, dass Dokumenttext dorthin geht; er wird einmal mit
-`bedeutung_bestaetigt = true` bestätigt. Abschalten mit `[bausteine] bedeutung = false`.
+`bedeutung_bestaetigt = true` bestätigt. Abschalten mit `[bausteine] bedeutung = false` (Vorgabe).
 
 **Dienst und lokales Modell zusammen** (z. B. großes Modell auf einem KI-Rechner im Netz, kleines lokal): Sind
 `bedeutung_url` und ein lokales Modell eingestellt, rechnet der Aufbau beide Vektorsätze (`bedeutung/` lokal,
@@ -451,7 +501,7 @@ dokumentensuche suchen Mindestwärmeschutz Wärmebrücken [--sammlung normen] [-
 dokumentensuche vervollstaendigen bv25
 dokumentensuche lesen D123|Dateiname [--seite 4] [--ganz]
 dokumentensuche verknuepfung D123
-dokumentensuche aufbauen [--neu] [--sammlung normen] [--ja]
+dokumentensuche aufbauen [--neu] [--zusammenlegen] [--sammlung normen] [--ja]
 dokumentensuche status [--ohne-pruefung]
 dokumentensuche modus
 dokumentensuche web [--port 8765]

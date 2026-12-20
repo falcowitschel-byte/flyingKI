@@ -22,6 +22,16 @@ ACHSEN = {"isolierung": 0, "dämmung": 0, "wärmedämmung": 0, "wärmeschutz": 0
 BREITE = 64
 
 
+
+def setUpModule():  # noqa: N802 - Name von unittest vorgegeben
+    """Diese Tests prüfen Bausteine, die ab 0.2.11 in der Vorgabe aus sind (Bedeutungssuche, Fragenbrücke,
+    Nachsortierung „allein“): hier mit den Vorgaben bis 0.2.10."""
+    hilfe.alte_vorgaben_an()
+
+
+def tearDownModule():  # noqa: N802
+    hilfe.alte_vorgaben_aus()
+
 class Ersatz:
     name = "ersatz-1"
 

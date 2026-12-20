@@ -6,6 +6,11 @@ Zerlegung. Abfragen wie die Normensuche (P/normen/flex.py): je Suchbegriff ein P
 
 Ab 0.2.7 legt ein neuer Index zusätzlich das Feld fragenbruecke an (fragenbruecke.py). Ältere Indizes ohne dieses Feld
 bleiben lesbar und werden weiter nachgeführt; erst eine Fragenbrücke verlangt dort einen Neubau.
+
+Ab 0.2.11 wird der Index nach vielen Ersetzungen zusammengelegt (Schreiber.neu_schreiben): tantivy zählt ersetzte
+Einträge bis zum Zusammenlegen ihrer Segmente in der Wortstatistik mit (Dokumentfrequenz, Feldlängen), dadurch wandert
+die Reihenfolge nach dem Neulesen einer Sammlung. tantivy-py bietet kein Zusammenlegen; neu geschrieben wird darum aus
+den gespeicherten Abschnitten (daten) und den Feldern je Dokument im Zustand (zustand.felder).
 """
 import json
 import math
@@ -50,6 +55,13 @@ STAND_GEWICHT = {"ersetzt": 0.8}
 ART_GEWICHT = {"Beiblatt": 0.85, "Fachbeitrag": 0.85}
 VERZEICHNIS_GEWICHT = 0.2
 LANG_BEGRIFFE = 12  # längere Eingaben (eingefügte Absätze) auf die seltensten Begriffe kürzen
+# Felder, die je Abschnitt verschieden sind; alle übrigen gelten für das ganze Dokument (felder)
+ABSCHNITT_FELDER = frozenset(("text", "seite", "abschnitt", "daten", BRUECKE))
+QUELLE = {"text": "text", "exakt": "text", "zerlegt": "text", "bezeichnung": "bezeichnung", "titel": "titel",
+          "titel_zerlegt": "titel", "pfad": "pfad", "profil": "profil"}
+# Zusammenlegen, sobald so viele ersetzte (gelöschte) Einträge im Index stehen und mindestens dieser Anteil
+ZUSAMMENLEGEN_AB = 5000
+ZUSAMMENLEGEN_ANTEIL = 0.02
 
 
 def synonyme_laden(*dateien, gruppen=()):
@@ -109,25 +121,63 @@ def _vortokenisiert(text, art):
     return tantivy.PreTokenizedString("", tokens)
 
 
-def dokument(werte, bruecke=False):
+def _zerlegt(werte, feld, art, vorrat):
+    """Textfeld zerlegen; dokumentweite Felder nur einmal je Dokument (im vorrat)."""
+    if vorrat is None or QUELLE[feld] == "text":
+        return _vortokenisiert(werte.get(QUELLE[feld]), art)
+    if feld not in vorrat:
+        vorrat[feld] = _vortokenisiert(werte.get(QUELLE[feld]), art)
+    return vorrat[feld]
+
+
+def _stichworte(inhalt):
+    liste = inhalt if isinstance(inhalt, (list, tuple, set)) else [inhalt]
+    return [str(w).lower() for w in liste if w not in (None, "")]
+
+
+def dokument(werte, bruecke=False, vorrat=None):
     """werte: text, bezeichnung, titel, pfad, profil, Stichwortfelder, Zahlen und daten (gespeichert).
-    bruecke: Index hat das Feld fragenbruecke (Inhalt aus werte["fragenbruecke"], sonst leer)."""
+    bruecke: Index hat das Feld fragenbruecke (Inhalt aus werte["fragenbruecke"], sonst leer).
+    vorrat: dict für bereits zerlegte Felder des Dokuments (gleich für alle seine Abschnitte), wird ergänzt."""
     d = tantivy.Document()
-    quelle = {"text": "text", "exakt": "text", "zerlegt": "text", "bezeichnung": "bezeichnung", "titel": "titel",
-              "titel_zerlegt": "titel", "pfad": "pfad", "profil": "profil"}
     for feld, (art, _) in TEXTFELDER.items():
-        d.add_pre_tokenized_text(feld, _vortokenisiert(werte.get(quelle[feld]), art))
+        d.add_pre_tokenized_text(feld, _zerlegt(werte, feld, art, vorrat))
     if bruecke:
         d.add_pre_tokenized_text(BRUECKE, _vortokenisiert(werte.get(BRUECKE), BRUECKE_ART))
     for feld in STICHWORT:
-        inhalt = werte.get(feld)
-        for w in inhalt if isinstance(inhalt, (list, tuple, set)) else [inhalt]:
-            if w not in (None, ""):
-                d.add_text(feld, str(w).lower())
+        for w in _stichworte(werte.get(feld)):
+            d.add_text(feld, w)
     for feld in ZAHLEN:
         d.add_integer(feld, int(werte.get(feld) or 0))
     d.add_bytes("daten", json.dumps(werte["daten"], ensure_ascii=False).encode())
     return d
+
+
+def felder(werte):
+    """Felder eines Abschnitts, die für das ganze Dokument gelten (für den Zustand, zum Neuschreiben)."""
+    return {k: v for k, v in werte.items() if k not in ABSCHNITT_FELDER}
+
+
+def abschnitt_werte(felder_, daten):
+    """Werte eines Abschnitts aus den Feldern des Dokuments und den gespeicherten Daten (Umkehr von felder)."""
+    return felder_ | {"text": daten.get("text", ""), "seite": daten.get("seite", 0),
+                      "abschnitt": daten.get("abschnitt", 0), BRUECKE: daten.get(BRUECKE, ""), "daten": daten}
+
+
+def eintraege(ordner):
+    """(Einträge, davon gelöscht) laut meta.json eines Index; gelöschte zählen bis zum Zusammenlegen mit."""
+    try:
+        meta = json.loads((Path(ordner) / "meta.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return 0, 0
+    segmente = meta.get("segments") or []
+    gesamt = sum(int(s.get("max_doc") or 0) for s in segmente)
+    geloescht = sum(int((s.get("deletes") or {}).get("num_deleted_docs") or 0) for s in segmente)
+    return gesamt, geloescht
+
+
+def zusammenlegen_noetig(gesamt, geloescht):
+    return geloescht >= ZUSAMMENLEGEN_AB and geloescht >= ZUSAMMENLEGEN_ANTEIL * gesamt
 
 
 # ---------------------------------------------------------------- Abfragen
@@ -467,6 +517,7 @@ class Schreiber:
 
     def __init__(self, ordner, faeden=1, heap_mb=40):
         Path(ordner).mkdir(parents=True, exist_ok=True)
+        self.ordner = Path(ordner)
         self.index = oeffnen(ordner)
         self.bruecke = hat_feld(self.index.schema, BRUECKE)
         faeden = max(1, faeden)
@@ -481,6 +532,34 @@ class Schreiber:
 
     def festschreiben(self):
         self.writer.commit()
+
+    def eintraege(self):
+        """(Einträge, davon gelöscht) nach dem letzten Festschreiben."""
+        return eintraege(self.ordner)
+
+    def neu_schreiben(self, felder_von):
+        """Alle Abschnitte aus den gespeicherten Daten neu schreiben, in einem Commit: danach ohne gelöschte Einträge,
+        gleiche Dokumentnummern (Vektoren der Bedeutungssuche bleiben gültig). felder_von(dok) -> dict oder None.
+        Fehlen die Felder eines Dokuments (Index aus einer Version vor 0.2.11), bleibt der Index unverändert: None.
+        Sonst die Zahl der geschriebenen Abschnitte."""
+        self.writer.commit()
+        self.index.reload()
+        leser = self.index.searcher()
+        anzahl = leser.num_docs
+        if not anzahl:
+            return 0
+        self.writer.delete_all_documents()
+        dok, werte_dok, vorrat = None, None, {}
+        for _, adresse in leser.search(tantivy.Query.all_query(), limit=anzahl).hits:
+            daten = json.loads(leser.doc(adresse)["daten"][0])
+            if daten.get("dok") != dok:
+                dok, werte_dok, vorrat = daten.get("dok"), felder_von(daten.get("dok")), {}
+                if werte_dok is None:
+                    self.writer.rollback()
+                    return None
+            self.writer.add_document(dokument(abschnitt_werte(werte_dok, daten), self.bruecke, vorrat))
+        self.writer.commit()
+        return anzahl
 
     def schliessen(self):
         self.writer.commit()

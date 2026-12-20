@@ -15,6 +15,24 @@ sys.path.insert(0, str(PAKET))
 os.environ.setdefault("DOKUMENTENSUCHE_MODUS", "sparsam")
 
 
+_ALT = []
+
+
+def alte_vorgaben_an():
+    """Vorgaben bis 0.2.10: Bedeutungssuche und Fragenbrücke an, Nachsortierung „allein“."""
+    from unittest import mock
+    from dokumentensuche import konfig
+    _ALT.extend([mock.patch.dict(konfig.BAUSTEINE, {"bedeutung": True, "fragenbruecke": True}),
+                 mock.patch.object(konfig, "NACHSORTIERUNG_VORGABE", "allein")])
+    for p in _ALT:
+        p.start()
+
+
+def alte_vorgaben_aus():
+    while _ALT:
+        _ALT.pop().stop()
+
+
 def _pdf_text(text):
     return text.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 

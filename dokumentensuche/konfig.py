@@ -20,6 +20,7 @@ KLASSEN = ("privat", "oeffentlich")
 # Cross-Encoder je Sammlung: allein ordnet die besten Abschnitte neu, gemischt per Rangfusion mit der bisherigen
 # Reihenfolge, aus ohne Cross-Encoder (Messung 19.12.2026: hilft bei Sachfragen, schadet bei „welche Norm regelt …“)
 NACHSORTIERUNG = ("allein", "gemischt", "aus")
+NACHSORTIERUNG_VORGABE = "aus"  # ab 0.2.11 (bis 0.2.10 allein): Cross-Encoder nur ausdrücklich
 # Endungen, deren Text gelesen wird; alles andere (außer Ausschluss) nur über Dateiname und Ordnerpfad
 TEXT_ENDUNGEN = ("pdf", "docx", "docm", "xlsx", "xlsm", "pptx", "eml", "txt", "md", "csv", "tsv", "vtt", "srt",
                  "html", "htm")
@@ -97,8 +98,10 @@ BAUSTEINE = {
     "reranker": True,            # Nachsortierung, nur wenn installiert und Modell vorhanden
     "ocr": False,                # Texterkennung mit Tesseract (muss installiert sein)
     "ki": True,                  # eigene KI, nur wenn zusätzlich ki_url gesetzt ist
-    "bedeutung": True,           # Bedeutungssuche, nur wenn installiert und Modell (oder Endpunkt) vorhanden
-    "fragenbruecke": True,       # eigenes Wortfeld je Abschnitt, nur wenn eine Sammlung eine Datei angibt
+    "bedeutung": False,          # Bedeutungssuche (ab 0.2.11 Vorgabe aus, README „Empfohlener Betrieb“), nur wenn
+                                 # zusätzlich installiert und Modell (oder Endpunkt) vorhanden
+    "fragenbruecke": False,      # eigenes Wortfeld je Abschnitt (ab 0.2.11 Vorgabe aus), nur wenn eine Sammlung eine
+                                 # Datei angibt
     "fragewoerter": True,        # Fragewörter und Du-Form („warum“, „dass“, „du“) zählen nicht als Suchbegriff
 }
 
@@ -117,7 +120,7 @@ class Konfig:
     ausschluss_endungen: tuple = AUSSCHLUSS_ENDUNGEN
     nummernmuster: dict = field(default_factory=dict)
     reranker_ordner: str = ""
-    nachsortierung: str = "allein"  # Vorgabe für Sammlungen ohne eigene Einstellung (NACHSORTIERUNG)
+    nachsortierung: str = NACHSORTIERUNG_VORGABE  # Vorgabe für Sammlungen ohne eigene Einstellung
     # Findet die strenge Abfrage (60-%-Regel) weniger Abschnitte, ergänzt eine gelockerte; 0 = aus (Vorgabe: kostete am
     # BMF-Prüfsatz Treffer, half bei ausformulierten Fallfragen über viele kurze Lehrtexte mit 20)
     locker_unter: int = 0
@@ -479,7 +482,8 @@ def aus_text(text, ordner, quelle="", umgebung=None):
         ausschluss_endungen=endungen("ausschluss_endungen", AUSSCHLUSS_ENDUNGEN),
         nummernmuster=dict(roh.get("nummern", {}).get("muster", {})),
         reranker_ordner=_pfad(allgemein.get("reranker_ordner")),
-        nachsortierung=_nachsortierung(allgemein.get("nachsortierung"), "[allgemein]", "allein") or "allein",
+        nachsortierung=_nachsortierung(allgemein.get("nachsortierung"), "[allgemein]",
+                                       NACHSORTIERUNG_VORGABE) or NACHSORTIERUNG_VORGABE,
         locker_unter=max(0, int(allgemein.get("locker_unter", 0))),
         synonyme=_pfad(allgemein.get("synonyme")),
         teilwoerter=_pfad(allgemein.get("teilwoerter")),

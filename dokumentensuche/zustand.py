@@ -1,11 +1,13 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Energiefabrik Dresden GmbH
 """SQLite-Zustand neben dem Index: Dateien (Größe, Änderungszeit, Prüfsumme), Metadaten je Dokument, Nummern,
-Verweise und das Nummernregister für die Vervollständigung.
+Verweise und das Nummernregister für die Vervollständigung. Ab 0.2.11 auch die Indexfelder je Dokument (Tabelle
+felder, gepackt), damit der Index nach vielen Ersetzungen ohne erneutes Lesen der Dateien neu geschrieben werden kann.
 """
 import json
 import sqlite3
 import time
+import zlib
 
 DATEINAME = "zustand.sqlite"
 TABELLEN = """
@@ -27,6 +29,7 @@ CREATE INDEX IF NOT EXISTS verweise_nach ON verweise(nach);
 CREATE TABLE IF NOT EXISTS register (nummer TEXT, art TEXT, klartext TEXT, pfad TEXT, anzahl INTEGER,
   sammlung TEXT);
 CREATE TABLE IF NOT EXISTS register_extra (sammlung TEXT, nummer TEXT, art TEXT, klartext TEXT, pfad TEXT);
+CREATE TABLE IF NOT EXISTS felder (nr INTEGER PRIMARY KEY, wert BLOB);
 """
 META_FELDER = ("sammlung", "pfad", "rel", "groesse", "mtime", "pruefsumme", "endung", "klasse", "titel",
                "dokumentart", "bezeichnung", "nummer", "kern", "teil", "zusatz", "ausgabe", "ausgabe_quelle",
@@ -86,7 +89,7 @@ class Zustand:
         return self.db.execute("INSERT INTO dokumente (schluessel, sammlung) VALUES (?, ?)",
                                (schluessel, sammlung)).lastrowid
 
-    def speichern(self, nr, meta, nummern=(), verweise=()):
+    def speichern(self, nr, meta, nummern=(), verweise=(), felder=None):
         werte = {k: meta.get(k) for k in META_FELDER}
         werte["akte"] = json.dumps(werte["akte"], ensure_ascii=False) if werte["akte"] else None
         werte["gelesen"] = time.time()
@@ -95,6 +98,21 @@ class Zustand:
         self.db.executemany("INSERT INTO nummern VALUES (?, ?, ?)", [(nr, n, a) for n, a in nummern])
         self.db.execute("DELETE FROM verweise_roh WHERE nr=?", (nr,))
         self.db.executemany("INSERT INTO verweise_roh VALUES (?, ?, ?, ?)", [(nr, a, z, c) for a, z, c in verweise])
+        if felder is None:
+            self.db.execute("DELETE FROM felder WHERE nr=?", (nr,))
+        else:
+            gepackt = zlib.compress(json.dumps(felder, ensure_ascii=False).encode(), 6)
+            self.db.execute("INSERT OR REPLACE INTO felder VALUES (?, ?)", (nr, gepackt))
+
+    def felder(self, nr):
+        """Indexfelder eines Dokuments (index.felder) oder None (gelesen vor 0.2.11)."""
+        zeile = self.db.execute("SELECT wert FROM felder WHERE nr=?", (int(nr),)).fetchone()
+        return json.loads(zlib.decompress(zeile[0])) if zeile else None
+
+    def ohne_felder(self):
+        """Zahl der gelesenen Dokumente ohne gespeicherte Indexfelder."""
+        return self.db.execute("SELECT count(*) FROM dokumente WHERE gelesen IS NOT NULL AND nr NOT IN "
+                               "(SELECT nr FROM felder)").fetchone()[0]
 
     def gekuerzte(self, sammlung, alte_grenze):
         """Nummern der Dokumente, die bei kleinerer Grenze abgeschnitten wurden oder abgeschnitten sein könnten:
@@ -110,7 +128,7 @@ class Zustand:
 
     def entfernen(self, nr):
         for sql in ("DELETE FROM dokumente WHERE nr=?", "DELETE FROM nummern WHERE nr=?",
-                    "DELETE FROM verweise_roh WHERE nr=?"):
+                    "DELETE FROM verweise_roh WHERE nr=?", "DELETE FROM felder WHERE nr=?"):
             self.db.execute(sql, (nr,))
 
     def dokumente(self, sammlung=None):

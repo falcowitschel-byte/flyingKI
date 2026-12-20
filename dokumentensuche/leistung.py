@@ -12,6 +12,12 @@ weiter: sparsam = akku, stark = pc.
   (model_genau.onnx), sonst int8; bis 8 Fäden.
 - max: nur ausdrücklich (Server, Gutachten). Wie pc, dazu mehr Abschnitte für den Reranker, ein zweiter Durchgang
   mit den besten reinen Wort- und Bedeutungstreffern und mindestens 10 Treffer; Zeit zweitrangig.
+
+Ab 0.2.11 begrenzt die Stufe auch die Fäden der Rechenbibliotheken (numpy/OpenBLAS, OpenMP, MKL, tokenizers/Rayon):
+ohne Grenze rechnet OpenBLAS mit allen Kernen des Rechners und wird unter einer Kernquote gedrosselt. Gesetzt wird beim
+Ermitteln der Stufe, also bevor numpy, onnxruntime oder tokenizers geladen sind; Umgebungsvariablen des Nutzers
+(OPENBLAS_NUM_THREADS usw.) haben Vorrang. Wechselt die Stufe, nachdem numpy geladen ist, bleibt dessen Grenze bis
+zum Neustart; ONNX Runtime folgt der Stufe je Sitzung.
 Das Feld „modus“ bleibt für ältere Aufrufer: sparsam bei akku, sonst stark.
 """
 import ctypes
@@ -19,6 +25,7 @@ import os
 import platform
 import re
 import subprocess  # nosec B404 # nur feste Systembefehle ohne Shell (powerprofilesctl, pmset, vm_stat)
+import sys
 import time
 from pathlib import Path
 
@@ -32,18 +39,28 @@ ALT = {SPARSAM: AKKU, STARK: PC}  # frühere Modusnamen
 # Je Stufe: Fäden der Suche (höchstens, begrenzt durch die Kerne), Kandidaten, Reranker erlaubt / ungerundet,
 # Abschnitte für den Reranker, zweiter Durchgang (je so viele reine Wort- und Bedeutungstreffer zusätzlich),
 # Mindestzahl der Treffer, Aufbau. Budgets (Vorschlag): akku ≤ 1 GB, laptop ≤ 2 GB, pc ≤ 4 GB, max ohne Grenze.
+# "bibliothek": Fäden der Rechenbibliotheken (gemessen 20.12.2026, Prüfbank 626 Normen mit Bedeutungssuche).
+# "faeden" bei pc seit 0.2.11 4 statt 8: gleiche Treffer, p50 86 statt 160 ms (gleiche Messung).
 STUFEN = {
     AKKU: {"faeden": 2, "kandidaten": 25, "reranker_erlaubt": False, "reranker_genau": False, "nachsortieren": 20,
-           "zweiter_durchgang": 0, "anzahl_min": 0, "aufbau": {"faeden": 1, "heap_mb": 40, "pause_ms": 5}},
+           "bibliothek": 1, "zweiter_durchgang": 0, "anzahl_min": 0,
+           "aufbau": {"faeden": 1, "heap_mb": 40, "pause_ms": 5}},
     LAPTOP: {"faeden": 4, "kandidaten": 60, "reranker_erlaubt": True, "reranker_genau": False, "nachsortieren": 20,
-             "zweiter_durchgang": 0, "anzahl_min": 0, "aufbau": {"faeden": 2, "heap_mb": 64, "pause_ms": 0}},
-    PC: {"faeden": 8, "kandidaten": 60, "reranker_erlaubt": True, "reranker_genau": True, "nachsortieren": 20,
-         "zweiter_durchgang": 0, "anzahl_min": 0, "aufbau": {"faeden": 4, "heap_mb": 128, "pause_ms": 0}},
+             "bibliothek": 2, "zweiter_durchgang": 0, "anzahl_min": 0,
+             "aufbau": {"faeden": 2, "heap_mb": 64, "pause_ms": 0}},
+    PC: {"faeden": 4, "kandidaten": 60, "reranker_erlaubt": True, "reranker_genau": True, "nachsortieren": 20,
+         "bibliothek": 2, "zweiter_durchgang": 0, "anzahl_min": 0,
+         "aufbau": {"faeden": 4, "heap_mb": 128, "pause_ms": 0}},
     MAX: {"faeden": 16, "kandidaten": 100, "reranker_erlaubt": True, "reranker_genau": True, "nachsortieren": 20,
-          "zweiter_durchgang": 5, "anzahl_min": 10, "aufbau": {"faeden": 8, "heap_mb": 256, "pause_ms": 0}},
+          "bibliothek": 4, "zweiter_durchgang": 5, "anzahl_min": 10,
+          "aufbau": {"faeden": 8, "heap_mb": 256, "pause_ms": 0}},
 }
 ZWISCHENSPEICHER_S = 30
 _letzter = {}
+# Fäden der Rechenbibliotheken: numpy (OpenBLAS), OpenMP, MKL und tokenizers (Rayon)
+BIBLIOTHEKEN = ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS", "MKL_NUM_THREADS", "RAYON_NUM_THREADS")
+GELADEN = ("numpy", "onnxruntime", "tokenizers")
+VOM_NUTZER = frozenset(name for name in BIBLIOTHEKEN if os.environ.get(name, "").strip())
 
 
 def _lesen(pfad):
@@ -277,7 +294,8 @@ def ermitteln(werte=None, umgebung=None, fest=""):
     s = STUFEN[stufe]
     aufbau = dict(s["aufbau"], faeden=min(s["aufbau"]["faeden"], kerne))
     return {"modus": SPARSAM if stufe == AKKU else STARK, "stufe": stufe, "hinweis": hinweis, "gruende": gruende,
-            "werte": werte, "faeden": min(s["faeden"], kerne), "kandidaten": s["kandidaten"],
+            "werte": werte, "faeden": min(s["faeden"], kerne), "bibliothek": min(s["bibliothek"], kerne),
+            "kandidaten": s["kandidaten"],
             "reranker_erlaubt": s["reranker_erlaubt"], "reranker_genau": s["reranker_genau"],
             "nachsortieren": s["nachsortieren"], "zweiter_durchgang": s["zweiter_durchgang"],
             "anzahl_min": s["anzahl_min"], "aufbau": aufbau}
@@ -300,10 +318,36 @@ def einstellen(konfig):
     festlegen(stufe or ("" if konfig.an("leistungsmodus") else SPARSAM))
 
 
+def bibliotheken_begrenzen(wert, umgebung=None, vom_nutzer=None):
+    """Fäden von numpy/OpenBLAS, OpenMP, MKL und tokenizers auf die Stufe setzen (wert aus ermitteln). Wirkt nur,
+    solange die Bibliotheken noch nicht geladen sind; Variablen, die der Nutzer selbst gesetzt hat, bleiben.
+    -> {Variable: Wert} der gesetzten Variablen."""
+    umgebung = os.environ if umgebung is None else umgebung
+    vom_nutzer = VOM_NUTZER if vom_nutzer is None else vom_nutzer
+    gesetzt = {name: str(max(1, wert["bibliothek"])) for name in BIBLIOTHEKEN if name not in vom_nutzer}
+    umgebung.update(gesetzt)
+    return gesetzt
+
+
+def bibliotheken_geladen():
+    """Sind numpy, onnxruntime oder tokenizers schon geladen (dann wirkt eine neue Grenze erst nach Neustart)?"""
+    return any(name in sys.modules for name in GELADEN)
+
+
+def bibliotheken_vorbereiten():
+    """Vor dem ersten Laden von numpy, onnxruntime oder tokenizers aufrufen: ermittelt die Stufe (falls noch nicht
+    geschehen) und setzt damit die Fäden der Bibliotheken."""
+    if not bibliotheken_geladen():
+        modus()
+
+
 def modus(neu=False):
-    """Zwischengespeicherter Modus (30 s), damit nicht jede Anfrage das System befragt."""
+    """Zwischengespeicherter Modus (30 s), damit nicht jede Anfrage das System befragt. Setzt beim Ermitteln die
+    Fäden der Rechenbibliotheken (bibliotheken_begrenzen), bevor numpy oder onnxruntime geladen werden."""
     jetzt = time.monotonic()
     vorgabe = os.environ.get("DOKUMENTENSUCHE_MODUS", "") or _fest.get("modus", "")
     if neu or not _letzter or jetzt - _letzter["zeit"] > ZWISCHENSPEICHER_S or _letzter["vorgabe"] != vorgabe:
         _letzter.update(zeit=jetzt, vorgabe=vorgabe, wert=ermitteln(fest=_fest.get("modus", "")))
+        if not bibliotheken_geladen():
+            bibliotheken_begrenzen(_letzter["wert"])
     return _letzter["wert"]

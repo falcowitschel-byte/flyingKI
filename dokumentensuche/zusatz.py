@@ -16,6 +16,8 @@ import sys
 import urllib.request
 from pathlib import Path
 
+from . import leistung
+
 REPO = "cross-encoder/mmarco-mMiniLMv2-L12-H384-v1"
 REVISION = "1427fd652930e4ba29e8149678df786c240d8825"  # fest, damit die Prüfsummen passen
 QUELLE = "https://huggingface.co"
@@ -191,6 +193,7 @@ def tokenizer_kuerzen(tok_json, behalten):
 
 def modell_kuerzen(quelle, ziel, behalten, wortzahl):
     """Einbettungstabelle (wortzahl × Breite) auf die behaltenen Zeilen kürzen. Braucht das Paket onnx."""
+    leistung.bibliotheken_vorbereiten()
     import onnx
     from onnx import numpy_helper
     modell = onnx.load(str(quelle))
@@ -207,6 +210,7 @@ def modell_kuerzen(quelle, ziel, behalten, wortzahl):
 
 def _int8(quelle, ziel):
     """Gewichte nach int8 (dynamische Quantisierung von onnxruntime): kleiner und schneller."""
+    leistung.bibliotheken_vorbereiten()
     from onnxruntime.quantization import QuantType, quantize_dynamic
     protokoll = logging.getLogger()
     stufe = protokoll.level
@@ -222,6 +226,7 @@ def _int8(quelle, ziel):
 
 def kuerzen(voll, ziel, texte, melden=print):
     """Reranker auf die Wortbausteine der eigenen Dokumente kürzen; gleiche Zerlegung wird gegengeprüft."""
+    leistung.bibliotheken_vorbereiten()
     from tokenizers import Tokenizer
     tok = Tokenizer.from_file(str(voll / TOKENIZER))
     tok_json = json.loads((voll / TOKENIZER).read_text(encoding="utf-8"))

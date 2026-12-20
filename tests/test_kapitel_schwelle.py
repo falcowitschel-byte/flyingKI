@@ -13,6 +13,16 @@ from dokumentensuche import rerank, text
 NUMPY = importlib.util.find_spec("numpy") is not None
 
 
+
+def setUpModule():  # noqa: N802 - Name von unittest vorgegeben
+    """Diese Tests prüfen Bausteine, die ab 0.2.11 in der Vorgabe aus sind (Bedeutungssuche, Fragenbrücke,
+    Nachsortierung „allein“): hier mit den Vorgaben bis 0.2.10."""
+    hilfe.alte_vorgaben_an()
+
+
+def tearDownModule():  # noqa: N802
+    hilfe.alte_vorgaben_aus()
+
 class TestKapitel(unittest.TestCase):
     def test_ueberschrift(self):
         self.assertEqual(text.ueberschrift("Seite 276 4.14.1. Anwendungsbereich und Umfang"),

@@ -310,7 +310,9 @@ class Aufbau:
         self.gekuerzt = []  # [(rel, wo)] für die Zusammenfassung
         self.nachlesen = set()  # Dokumente, die wegen höherer Zeichengrenze neu gelesen werden
 
-    def ausfuehren(self, neu=False, nur=None):
+    def ausfuehren(self, neu=False, nur=None, zusammenlegen=False):
+        """Aufbauen oder nachführen. zusammenlegen: Index auch unter der Schwelle neu schreiben, sobald er ersetzte
+        Einträge enthält (sonst ab index.ZUSAMMENLEGEN_AB und ZUSAMMENLEGEN_ANTEIL)."""
         ordner = Path(self.konfig.datenordner)
         t0 = time.monotonic()
         with Sperre(ordner):
@@ -336,6 +338,8 @@ class Aufbau:
                     if nur and sammlung.name not in nur:
                         continue
                     self._sammlung(sammlung, zustand, schreiber)
+                schreiber.festschreiben()
+                self._zusammenlegen(schreiber, zustand, zusammenlegen)
                 schreiber.schliessen()
                 zustand.meta_setzen("schema", idx.SCHEMA_VERSION)
                 zustand.festschreiben()
@@ -357,6 +361,28 @@ class Aufbau:
                 _umschalten(ordner, stand)
         self.zahlen["sekunden"] = round(time.monotonic() - t0, 1)
         return self.zahlen
+
+    def _zusammenlegen(self, schreiber, zustand, erzwingen=False):
+        """Nach vielen Ersetzungen den Index aus Zustand und gespeicherten Abschnitten neu schreiben (ohne Dateien zu
+        lesen), damit ersetzte Einträge nicht mehr in der Wortstatistik zählen. Selten: erst ab ZUSAMMENLEGEN_AB
+        gelöschten Einträgen und ZUSAMMENLEGEN_ANTEIL; ein normaler Nachführlauf liest nur meta.json."""
+        gesamt, geloescht = schreiber.eintraege()
+        if not geloescht or not (erzwingen or idx.zusammenlegen_noetig(gesamt, geloescht)):
+            return
+        offen = zustand.ohne_felder()
+        if offen:
+            self.zahlen["zusammenlegen"] = {"geloescht": geloescht, "eintraege": gesamt, "ohne_felder": offen}
+            self.melden(f"Index: {geloescht} von {gesamt} Einträgen ersetzt. Zusammenlegen erst nach einem "
+                        f"vollständigen Neuaufbau (`dokumentensuche aufbauen --neu`): {offen} Dokumente stammen aus "
+                        "einer Version vor 0.2.11")
+            return
+        self.melden(f"Index zusammenlegen: {geloescht} von {gesamt} Einträgen ersetzt …")
+        t0 = time.monotonic()
+        geschrieben = schreiber.neu_schreiben(zustand.felder)
+        self.zahlen["zusammenlegen"] = {"geloescht": geloescht, "eintraege": gesamt, "geschrieben": geschrieben,
+                                        "sekunden": round(time.monotonic() - t0, 1)}
+        if geschrieben is None:
+            self.melden("Index zusammenlegen: Felder eines Dokuments fehlen, Index unverändert")
 
     def _bruecke_braucht_neubau(self, stand):
         """Eine Sammlung hat eine Fragenbrücke, der vorhandene Index (bis 0.1.1) aber kein Feld dafür?"""
@@ -594,7 +620,7 @@ class Aufbau:
         schreiber.loeschen(str(nr))
         for a in abschnitte:
             schreiber.hinzufuegen(a)
-        zustand.speichern(nr, meta, nummern, verweise)
+        zustand.speichern(nr, meta, nummern, verweise, idx.felder(abschnitte[0]) if abschnitte else {})
         self.zahlen["neu" if neu else "geaendert"] += 1
         self.zahlen["abschnitte"] += len(abschnitte)
 

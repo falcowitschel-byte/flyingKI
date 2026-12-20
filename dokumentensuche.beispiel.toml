@@ -4,6 +4,8 @@
 # Vorlage für ~/.dokumentensuche/dokumentensuche.toml (Windows: %USERPROFILE%\.dokumentensuche\).
 # Nötig ist nur eine Sammlung mit name und pfade. Alles andere hat Vorgaben und kann wegbleiben.
 # Platzhalter <…> ersetzen. Pfade unter Windows mit / oder doppeltem \\ schreiben.
+# Empfohlener Betrieb (README „Empfohlener Betrieb“): Wortsuche, für Normen mit Profil (Gewicht 4 und Praxisbegriffe);
+# Bedeutungssuche, Cross-Encoder und Fragenbrücke bleiben aus (ab 0.2.11 auch in den Vorgaben); Laptop: Stufe akku.
 
 [[sammlung]]
 name = "wissen"
@@ -15,13 +17,23 @@ pfade = ["<Ordner, der durchsucht werden soll>"]
 # korrekturen = "<CSV mit Korrekturen der Normerkennung, siehe README>"
 # ki = "lokal"                          # aus, lokal (nur KI auf diesem Rechner) oder online
 # ki_bestaetigt = false                 # bei online: Hinweis gelesen, Text darf den Rechner verlassen
-# nachsortierung = "allein"             # Cross-Encoder: allein, gemischt oder aus (Normen: besser "aus", README)
+# nachsortierung = "aus"                # Cross-Encoder: aus (Vorgabe ab 0.2.11), allein oder gemischt
 # fragenbruecke = "<JSONL mit Begriffen und Beispielfragen je Abschnitt, README „Fragen in Alltagssprache“>"
+#                                       # wirkt nur mit [bausteine] fragenbruecke = true (Vorgabe aus)
 # fragenbruecke_gewicht = 0.5           # Gewicht des eigenen Wortfelds (Abschnittstext 3,0)
 # fragenbruecke_bedeutung = true        # Text auch in die Bedeutungssuche (Umschalten: Sammlung wird neu gelesen)
 # profil = true                         # Profil je Sammlung (README „Normprofil je Sammlung“); ohne die drei
 # profil_gewicht = 4.0                  #   Schlüssel gilt [allgemein] profil_gewicht = 2.0 wie bis 0.2.9
 # profil_begriffe = "<JSONL: eine Zeile je Datei mit datei und begriffe>"
+
+# Normen und Regelwerke: Wortsuche mit Normprofil (empfohlen, README „Empfohlener Betrieb“)
+# [[sammlung]]
+# name = "normen"
+# pfade = ["<Ordner mit Normen>"]
+# nachsortierung = "aus"
+# profil = true
+# profil_gewicht = 4.0
+# profil_begriffe = "<JSONL mit Praxisbegriffen je Norm, außerhalb des Programmordners>"
 
 # Weitere Sammlungen, z. B. Akten mit einer Projektliste:
 # [[sammlung]]
@@ -48,15 +60,16 @@ pfade = ["<Ordner, der durchsucht werden soll>"]
 # vervollstaendigung = true   # Nummern beim Tippen ergänzen
 # leistungsmodus = true       # Modus nach Netzteil und Speicher; false = immer sparsam
 # synonyme = true             # Synonymgruppen bei der Suche
-# reranker = true             # Nachsortierung, nur wenn installiert (`dokumentensuche zusatz reranker`)
-# bedeutung = true            # Bedeutungssuche, nur wenn installiert (`dokumentensuche zusatz bedeutung`)
+# reranker = true             # Nachsortierung, nur wenn installiert (`zusatz reranker`) und nachsortierung nicht "aus"
+# bedeutung = false           # Bedeutungssuche (Vorgabe ab 0.2.11 aus); an nur mit `dokumentensuche zusatz bedeutung`
 # ocr = false                 # Scans mit Tesseract lesen, nur wenn installiert
 # ki = true                   # eigene KI, nur wenn unten ki_url gesetzt ist
-# fragenbruecke = true        # Fragenbrücken der Sammlungen einlesen und nutzen
+# fragenbruecke = false       # Fragenbrücken der Sammlungen einlesen und nutzen (Vorgabe ab 0.2.11 aus)
 # fragewoerter = true         # Fragewörter und Du-Form („warum“, „dass“, „du“) zählen nicht als Suchbegriff
 
 # [allgemein]
-# stufe = "auto"              # Leistungsstufe fest: akku, laptop, pc, max (auch sparsam/stark); auto = nach Rechner
+# stufe = "auto"              # Leistungsstufe fest: akku, laptop, pc, max (auch sparsam/stark); auto = nach Rechner;
+#                             # auf dem Laptop empfohlen: "akku" (gleiche Treffer, sparsam)
 # max_datei_mb = 64           # größere Dateien nur über Namen und Ordner findbar
 # max_zeichen = 10000000      # Text je Datei höchstens so viele Zeichen (0 = ohne Grenze); Kürzungen werden gemeldet
 # max_zeichen_tabelle = 1000000   # dasselbe je Tabelle (XLSX, CSV, TSV)
@@ -65,7 +78,7 @@ pfade = ["<Ordner, der durchsucht werden soll>"]
 # pruefen_minuten = 10        # Oberfläche prüft so oft auf neue oder geänderte Dateien
 # synonyme = "<Datei mit eigenen Synonymen, je Zeile: Begriff; Begriff; …>"
 # reranker_ordner = "<Ordner mit model.onnx und tokenizer.json>"
-# nachsortierung = "allein"   # Vorgabe für Sammlungen ohne eigene Einstellung: allein, gemischt oder aus
+# nachsortierung = "aus"      # Vorgabe für Sammlungen ohne eigene Einstellung: aus (ab 0.2.11), allein, gemischt
 # locker_unter = 0            # z. B. 20: findet die strenge Abfrage weniger Abschnitte, ergänzt eine gelockerte
 # teilwoerter = "<eigene Teilwortliste, erzeugt mit werkzeuge/teilwoerter.py>"   # danach aufbauen --neu
 # synchronisierte_ordner = ["~/Nextcloud"]   # Hinweis, wenn Datenordner oder Schlüssel dort liegen

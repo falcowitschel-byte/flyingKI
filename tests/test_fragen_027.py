@@ -21,6 +21,16 @@ MERKBLATT = "Merkblatt Luftdichtheit.pdf"
 BRUECKE = "Undichtigkeit ; Zugluft\nWie merke ich, dass es im Haus zieht?"
 
 
+
+def setUpModule():  # noqa: N802 - Name von unittest vorgegeben
+    """Diese Tests prüfen Bausteine, die ab 0.2.11 in der Vorgabe aus sind (Bedeutungssuche, Fragenbrücke,
+    Nachsortierung „allein“): hier mit den Vorgaben bis 0.2.10."""
+    hilfe.alte_vorgaben_an()
+
+
+def tearDownModule():  # noqa: N802
+    hilfe.alte_vorgaben_aus()
+
 def _zeile(datei, abschnitt, text, pruef=None):
     roh = {"datei": datei, "abschnitt": abschnitt, "text": text}
     if pruef is not None:

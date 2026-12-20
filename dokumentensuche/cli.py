@@ -102,6 +102,8 @@ def _parser():
     k.add_argument("quelle")
     a = neu("aufbauen", help="Index aufbauen oder nachführen")
     a.add_argument("--neu", action="store_true", help="komplett neu bauen")
+    a.add_argument("--zusammenlegen", action="store_true",
+                   help="ersetzte Einträge auch unter der Schwelle aus dem Index entfernen (Index neu schreiben)")
     a.add_argument("--sammlung", action="append")
     a.add_argument("--ja", action="store_true", help="Hinweise zu synchronisierten Ordnern bestätigen")
     st = neu("status", help="Stand des Index, prüft auf neue oder geänderte Dateien")
@@ -188,7 +190,8 @@ def _ausfuehren(args):
         return 1
     if args.befehl == "aufbauen":
         from .aufbau import Aufbau
-        zahlen = Aufbau(k, melden=lambda t: print(t, flush=True)).ausfuehren(neu=args.neu, nur=args.sammlung)
+        zahlen = Aufbau(k, melden=lambda t: print(t, flush=True)).ausfuehren(neu=args.neu, nur=args.sammlung,
+                                                                            zusammenlegen=args.zusammenlegen)
         _ausgeben(zahlen, True)
         return 0
     if args.befehl == "web":

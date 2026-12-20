@@ -62,7 +62,7 @@ class TestLinux(unittest.TestCase):
         self.assertEqual(m["modus"], "stark")
         self.assertTrue(m["reranker_erlaubt"])
         self.assertIn("8,0 GB frei", m["hinweis"])
-        self.assertEqual(m["faeden"], 8)  # Suche (Reranker, Bedeutung); Aufbau bleibt bei 4
+        self.assertEqual(m["faeden"], 4)  # Suche (Reranker, Bedeutung), seit 0.2.11 gemessen 4; Aufbau 4
         self.assertEqual(m["aufbau"]["faeden"], 4)
 
     def test_nur_akku_ohne_status_gilt_als_netz(self):
