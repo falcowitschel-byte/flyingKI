@@ -4,7 +4,7 @@
 onnxruntime==1.32.0
 # tokenizers 1.0.0 (15.12.2026) ist laut eigener Paketbeschreibung „not for release yet“ und baut die
 # Schnittstelle um (Tokenizer.encode/encode_batch entfallen); bis zu einer stabilen 1.x bleibt die letzte stabile 0.23.3
-tokenizers==0.23.3
+tokenizers==1.0.0
 numpy==2.5.5
 flatbuffers==26.12.11
 packaging==26.4

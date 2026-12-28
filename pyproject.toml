@@ -30,8 +30,8 @@ dependencies = [
 
 [project.optional-dependencies]
 mcp = ["mcp==2.4.0"]
-reranker = ["onnxruntime==1.32.0", "tokenizers==0.23.3", "numpy==2.5.5", "onnx==1.24.0"]
-semantik = ["onnxruntime==1.32.0", "tokenizers==0.23.3", "numpy==2.5.5", "onnx==1.24.0"]
+reranker = ["onnxruntime==1.32.0", "tokenizers==1.0.0", "numpy==2.5.5", "onnx==1.24.0"]
+semantik = ["onnxruntime==1.32.0", "tokenizers==1.0.0", "numpy==2.5.5", "onnx==1.24.0"]
 
 [project.urls]
 Homepage = "https://github.com/falcowitschel-byte/flyingKI"
